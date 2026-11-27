@@ -102,10 +102,10 @@
               </div>
             </details>
 
-            <details class="disclosure" id="control-d-settings">
-              <summary><span>Your Control D connection</span><span class="tag" id="control-d-check" role="status">Checking…</span></summary>
+            <details class="disclosure" id="personal-dns-settings">
+              <summary><span>Personal DNS profile</span><span class="tag" id="personal-dns-check" role="status">Checking…</span></summary>
               <div class="disclosure-body">
-                <p>If public filters are often unreachable, connect your Control D profile and enable its Adult Content filter. <a href="https://docs.controld.com/docs/filters" target="_blank" rel="noopener noreferrer">Control D filter guide</a></p>
+                <p>Connect a personal filtering profile from Control D, NextDNS, or SafeDNS. Enable the categories you want to block in your provider’s dashboard.</p>
                 <p id="profile-status" class="inset" role="status">Loading profile…</p>
                 <div id="profile-actions" class="actions" hidden>
                   <button type="button" id="verify">Check connection</button>
@@ -122,15 +122,20 @@
                 <form id="settings" hidden>
                   <div class="form-grid">
                     <div>
+                      <label for="personal-provider">Provider</label>
+                      <select id="personal-provider"></select>
+                    </div>
+                    <div>
                       <label for="profile-name">Connection name <span class="optional">(optional)</span></label>
                       <input id="profile-name" maxlength="48" placeholder="Home">
                     </div>
-                    <div>
-                      <label for="endpoint">Control D DoH URL or resolver ID</label>
-                      <input id="endpoint" type="password" autocomplete="off" spellcheck="false"
-                             placeholder="https://dns.controld.com/…" aria-describedby="connection-help" required>
-                    </div>
                   </div>
+                  <div class="endpoint-field">
+                    <label for="endpoint">Personal DNS-over-HTTPS address</label>
+                    <input id="endpoint" type="password" autocomplete="off" spellcheck="false"
+                           aria-describedby="provider-hint connection-help" required>
+                  </div>
+                  <p class="form-hint"><span id="provider-hint"></span> <a id="provider-guide" target="_blank" rel="noopener noreferrer">Provider setup</a></p>
                   <p id="connection-help" class="form-hint">The connection check looks up example.com.</p>
                   <div class="actions">
                     <button class="button-primary" type="submit" id="save-profile">Connect</button>
@@ -168,9 +173,9 @@
           </form>
           <div class="card-footer">
             <dl class="answer-list">
-              <div><dt id="custom-name">Custom Control D</dt><dd class="tag" id="custom-status">Loading…</dd></div>
+              <div><dt id="custom-name">Personal DNS</dt><dd class="tag" id="custom-status">Loading…</dd></div>
             </dl>
-            <p class="form-hint">When connected, your personal Control D profile must also allow the site.</p>
+            <p class="form-hint">When connected, your personal DNS profile must also allow the site.</p>
           </div>
         </section>
 
@@ -273,7 +278,7 @@
           </section>
           <section class="card" aria-labelledby="setup-heading">
             <h3 id="setup-heading">Getting started</h3>
-            <p>Walk through the filters, your Control D connection, and the protection checklist.</p>
+            <p>Walk through the filters, personal DNS profiles, and the protection checklist.</p>
             <a class="button-link" id="setup-link" href="setup.html" target="_blank" rel="noopener">Setup guide</a>
           </section>
         </div>
@@ -285,7 +290,7 @@
           <img src="icon.png" alt="" width="64" height="64">
           <div>
             <p id="installed-version" class="tag"></p>
-            <p>Check the sites you open against family DNS filters and your optional Control D profile.</p>
+            <p>Check the sites you open against family DNS filters and an optional personal DNS profile.</p>
           </div>
         </section>
         <section class="card" aria-labelledby="privacy-heading">
@@ -296,7 +301,7 @@
         <section class="card" aria-labelledby="limits-heading">
           <h3 id="limits-heading">Filtering limits</h3>
           <p>Checks apply to whole hostnames in this browser profile. The filters can miss sites or stop them by mistake. Pages can start loading before a check finishes when First-visit protection is off.</p>
-          <p>Only reachable filters can check a site. A connected Control D profile must respond and allow it.</p>
+          <p>Only reachable filters can check a site. A connected personal DNS profile must respond and allow it.</p>
         </section>
         <section class="card" aria-labelledby="support-heading">
           <h3 id="support-heading">Project and support</h3>

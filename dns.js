@@ -1,13 +1,3 @@
-export function endpointUrl(value) {
-  const input = value.trim();
-  const url = new URL(input.includes("://") ? input : `https://dns.controld.com/${input}`);
-  if (url.origin !== "https://dns.controld.com" || url.username || url.password ||
-      url.search || url.hash || !/^\/[a-z0-9_-]+(?:\/[a-z0-9-]+)?\/?$/i.test(url.pathname)) {
-    throw new Error("Enter the resolver ID or the paid endpoint’s DNS-over-HTTPS URL.");
-  }
-  return url.href.replace(/\/$/, "");
-}
-
 export function siteHostname(value) {
   try {
     const url = new URL(value);

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {setImmediate} from "node:timers/promises";
 import {test} from "node:test";
+import {endpointUrl} from "../providers.js";
 
 function storage() {
   const data = {};
@@ -24,9 +26,7 @@ const getURL = path => `chrome-extension://test/${path}`;
 const onMessage = event();
 const onBeforeNavigate = event();
 const webOrigins = ["http://*/*", "https://*/*"];
-const resolverOrigins = ["https://dns.controld.com/*", "https://freedns.controld.com/*",
-  "https://doh.cleanbrowsing.org/*", "https://family.cloudflare-dns.com/*", "https://family.adguard-dns.com/*",
-  "https://familyshield.opendns.com/*", "https://family.canadianshield.cira.ca/*", "https://child.joindns4.eu/*"];
+const {host_permissions: resolverOrigins} = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
 const grants = new Set([...webOrigins, ...resolverOrigins]);
 const ruleLog = [];
 let dynamicRules = [{id: 1}];
@@ -555,5 +555,86 @@ test("a provider change replaces cached decisions and is honored during pending 
   } finally {
     providerReplies.clear();
     cloudflareResult = undefined;
+  }
+});
+
+test("personal profile addresses are limited to documented HTTPS hosts and formats", () => {
+  assert.equal(endpointUrl("profile-id"), "https://dns.controld.com/profile-id");
+  assert.equal(endpointUrl("abc123", "nextdns"), "https://dns.nextdns.io/abc123");
+  assert.equal(endpointUrl("https://dns.nextdns.io/abc123/Sample%20Device/"), "https://dns.nextdns.io/abc123/Sample%20Device");
+  assert.equal(endpointUrl("https://fixture-token.doh.safedns.com/", "safedns"), "https://fixture-token.doh.safedns.com");
+  assert.equal(endpointUrl("https://doh.safedns.com/"), "https://doh.safedns.com");
+  for (const [address, provider] of [
+    ["https://dns.nextdns.io.evil.example/abc123", "nextdns"],
+    ["http://dns.nextdns.io/abc123", "nextdns"],
+    ["https://dns.nextdns.io/", "nextdns"],
+    ["https://dns.nextdns.io/abc123?foo=bar", "nextdns"],
+    ["https://dns.nextdns.io:444/abc123", "nextdns"],
+    ["https://doh.safedns.com@evil.example/", "safedns"],
+    ["https://a.b.doh.safedns.com/", "safedns"],
+    ["https://doh.safedns.com/path", "safedns"],
+    ["https://dns.controld.com/profile-id", "nextdns"]
+  ]) assert.throws(() => endpointUrl(address, provider));
+});
+
+test("NextDNS and SafeDNS participate in the decision as required personal profiles", async () => {
+  try {
+    for (const [id, hostname, address, block, result] of [
+      ["nextdns", "dns.nextdns.io", "abc123", {1: "blocked"}, "blocked"],
+      ["safedns", "fixture-token.doh.safedns.com", "https://fixture-token.doh.safedns.com/", {1: "nxdomain"}, "nxdomain"]
+    ]) {
+      await local.remove("settings");
+      publicResult = "unavailable";
+      providerReplies.set(hostname, {1: "allowed"});
+      requests.length = 0;
+      const profile = await send("setup-profile", {provider: id, endpoint: address, name: "Fixture"});
+      assert.equal(profile.activeProvider, id);
+      assert.deepEqual(requests, [hostname]);
+      assert.equal(Object.hasOwn(profile, "endpoint"), false);
+      const approved = await check("provider-approval.example.org");
+      assert.equal(approved.result, "allowed");
+      assert.equal(approved.unavailable.length, 3 + 1);
+
+      publicResult = "allowed";
+      providerReplies.set(hostname, block);
+      const stopped = await check("provider-stops.example.org");
+      assert.equal(stopped.result, result);
+      assert.equal(stopped.provider, approved.provider);
+
+      cloudflareResult = "blocked";
+      providerReplies.set(hostname, {1: "allowed"});
+      const publicBlock = await check("public-stops.example.org");
+      assert.equal(publicBlock.result, "blocked");
+      assert.equal(publicBlock.provider, "Cloudflare Families");
+      cloudflareResult = undefined;
+
+      providerReplies.set(hostname, {1: "unavailable"});
+      assert.equal((await check("private-offline.example.org")).result, "unavailable");
+      providerReplies.delete(hostname);
+    }
+    providerReplies.set("fixture-token.doh.safedns.com", {1: "no-address", 28: "no-address"});
+    assert.equal((await check("safedns-empty.example.org")).result, "unavailable");
+  } finally {
+    cloudflareResult = undefined;
+    providerReplies.clear();
+  }
+});
+
+test("a saved Control D profile can switch providers after the existing wait", async t => {
+  await local.set({settings: {endpoint: custom, name: "Legacy profile"}});
+  const clock = t.mock.method(Date, "now", () => 1_000);
+  providerReplies.set("dns.nextdns.io", {1: "allowed"});
+  try {
+    assert.equal((await send("profile-status")).activeProvider, "controld");
+    const scheduled = await send("schedule-change", {provider: "nextdns", endpoint: "abc123"});
+    assert.equal(scheduled.activeProvider, "controld");
+    assert.equal(scheduled.pendingProvider, "nextdns");
+    assert.match((await send("activate-change")).error, /not ready/);
+    clock.mock.mockImplementation(() => scheduled.availableAt);
+    const switched = await send("activate-change");
+    assert.equal(switched.activeProvider, "nextdns");
+    assert.equal(switched.pendingProvider, null);
+  } finally {
+    providerReplies.clear();
   }
 });

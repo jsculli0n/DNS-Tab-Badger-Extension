@@ -8,9 +8,11 @@ DNS Tab Badger checks site hostnames against family DNS filters in Chrome and Ed
 
 For an eligible site visit or a manual check, the extension sends the hostname, such as `example.com`, to the enabled providers using DNS over HTTPS. The extension handles the full address locally when it checks a navigation or offers a retry. The DNS queries carry the hostname and DNS protocol fields. The extension sends them without browser cookies or a referrer.
 
-Each provider can see the source IP address of the connection. If you connect a personal Control D profile, its resolver ID is part of the address used to reach Control D. Verifying the connection sends a lookup for `example.com`. Providers handle lookups according to their own policies and settings, including any logging you enable on your personal Control D profile.
+Each provider can see the source IP address of the connection. If you connect a personal Control D, NextDNS, or SafeDNS profile, any profile ID, policy token, or client label in the address goes to that provider as part of the request. Verifying the connection sends a lookup for `example.com`. Providers handle lookups according to their own policies and settings, including any logging you enable.
 
 - [Control D privacy policy](https://controld.com/privacy)
+- [NextDNS privacy policy](https://nextdns.io/privacy)
+- [SafeDNS privacy policy](https://www.safedns.com/privacy-policy)
 - [Cloudflare public DNS privacy](https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/)
 - [CleanBrowsing privacy agreement](https://cleanbrowsing.org/privacy)
 - [AdGuard DNS privacy policy](https://adguard-dns.io/en/privacy.html)
@@ -20,7 +22,7 @@ Each provider can see the source IP address of the connection. If you connect a 
 
 ## Data kept in your browser
 
-- **Settings.** The extension stores your provider selections, Control D address and profile name, pending changes, site exceptions, and setup progress in your browser profile. If you use Settings lock, it stores a salted password verifier. It uses the password locally to create or check that verifier.
+- **Settings.** The extension stores your provider selections, personal DNS address and profile name, pending changes, site exceptions, and setup progress in your browser profile. If you use Settings lock, it stores a salted password verifier. It uses the password locally to create or check that verifier.
 - **Recent checks.** The browser session holds per-tab verdicts, cached DNS decisions, and retry addresses when needed. The extension can reuse a full approval for up to 15 minutes, an approval with an unavailable provider for up to one minute, and a confirmed block for up to 24 hours. Closing and restarting the browser clears its extension session storage.
 - **Notifications.** Desktop notifications use a general message. The site hostname is available in the browser on the notice page under **Show details**.
 
@@ -36,6 +38,6 @@ Under **Protection > Saved site checks**, you can clear cached DNS decisions. Un
 
 ## Contact and updates
 
-For a privacy question, use [GitHub Issues](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues). Issues are public. Keep private URLs, browsing history, passwords, and resolver IDs out of your report.
+For a privacy question, use [GitHub Issues](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues). Issues are public. Keep private URLs, browsing history, passwords, resolver IDs, and policy tokens out of your report.
 
 The current policy is published [on GitHub](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/blob/main/PRIVACY.md) and bundled with the extension.

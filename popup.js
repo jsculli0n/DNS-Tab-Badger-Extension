@@ -1,4 +1,5 @@
 import {renderAnswers, setStatus} from "./result-view.js";
+import {isPersonalProviderLabel} from "./providers.js";
 
 const byId = id => document.getElementById(id);
 const verdicts = {
@@ -42,8 +43,11 @@ function render({verdict, onNotice, retryToken:token, lockEnabled}) {
   byId("result").textContent = title;
   let explanation = summary;
   if (state === "blocked" && provider) explanation = provider + " blocked this hostname.";
-  if (state === "partial" && provider === "Custom Control D") explanation = "Your Control D profile allowed this site. Some public filters could not verify it.";
-  if (state === "unavailable" && provider === "Custom Control D") explanation = "Your required Control D connection could not verify this site.";
+  if (isPersonalProviderLabel(provider)) {
+    const name = provider.slice("Custom ".length);
+    if (state === "partial") explanation = `Your ${name} profile allowed this site. Some public filters could not verify it.`;
+    if (state === "unavailable") explanation = `Your required ${name} profile could not verify this site.`;
+  }
   if (state === "exception" && rule) explanation = rule === hostname ? "Your exception for this hostname skipped the DNS check." : "Covered by the subdomain exception for " + rule + ".";
   byId("explanation").textContent = explanation;
   byId("timing").hidden = !checkedAt;

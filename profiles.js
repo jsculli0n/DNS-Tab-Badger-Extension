@@ -1,4 +1,5 @@
-import {lookup, endpointUrl} from "./dns.js";
+import {lookup} from "./dns.js";
+import {endpointUrl, personalProviderId, personalProviders} from "./providers.js";
 
 const waitMs = 24 * 60 * 60 * 1000;
 let updating = false;
@@ -18,6 +19,8 @@ export async function profileStatus() {
   return {
     activeName: settings?.name || "Current profile",
     pendingName: settings?.pending?.name || "Requested profile",
+    activeProvider: personalProviderId(settings?.endpoint),
+    pendingProvider: personalProviderId(settings?.pending?.endpoint),
     configured: Boolean(settings?.endpoint),
     verifiedAt: settings?.verifiedAt ?? null,
     availableAt: settings?.pending?.availableAt ?? null
@@ -25,9 +28,14 @@ export async function profileStatus() {
 }
 
 async function checkConnection(endpoint) {
-  if (await lookup(endpoint, "example.com").catch(() => "unavailable") !== "allowed") {
-    throw new Error("Couldn’t check example.com. Check your connection and Control D address.");
-  }
+  const provider = personalProviders[personalProviderId(endpoint)]?.name ?? "Personal DNS";
+  const result = await lookup(endpoint, "example.com").catch(error =>
+    error.name === "TimeoutError" ? "timeout" : "unavailable");
+  if (result === "allowed") return;
+  const message = result === "timeout" ? `${provider} timed out.` : result === "unavailable"
+    ? `Couldn’t get a DNS reply from ${provider}. Check the endpoint and whether your network can reach it.`
+    : `${provider} didn’t return a usable address for example.com. Check the profile’s rules for that domain.`;
+  throw new Error(message);
 }
 
 export async function updateProfile(message) {
@@ -51,8 +59,8 @@ export async function updateProfile(message) {
     } else {
       const endpoint = message.type === "verify-profile"
         ? settings.endpoint
-        : endpointUrl(message.endpoint ?? "");
-      if (!endpoint) throw new Error("Set up a Control D profile first.");
+        : endpointUrl(message.endpoint, message.provider);
+      if (!endpoint) throw new Error("Set up a personal DNS profile first.");
       if (message.type === "schedule-change" &&
           (!settings.endpoint || endpoint === settings.endpoint || settings.pending)) {
         throw new Error("Enter a different endpoint and cancel any pending change first.");

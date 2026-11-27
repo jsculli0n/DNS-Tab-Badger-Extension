@@ -29,11 +29,11 @@ async function show(step) {
   if (step === 1 || step === 2) {
     const {configured, activeName} = await getProfileStatus();
     byId("profile-info").textContent = configured
-      ? "Connected to " + activeName + ". Find it under Protection → Your Control D connection."
-      : "A personal profile is optional. You can add one in Settings to check sites against your own Control D rules.";
+      ? "Connected to " + activeName + ". Find it under Protection → Personal DNS profile."
+      : "A personal profile is optional. Add one to check sites against your own filtering rules.";
     byId("setup-summary").textContent = configured
-      ? "Sites will be checked with the public filters and your Control D connection (“" + activeName + "”)."
-      : "Sites will be checked with the public filters. You can add Control D later under Protection.";
+      ? "Sites will be checked with the public filters and your personal DNS profile (“" + activeName + "”)."
+      : "Sites will be checked with the public filters. You can add a personal DNS profile later under Protection.";
 
   }
   await chrome.storage.local.set({setupStep: step});

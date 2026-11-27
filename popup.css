@@ -86,6 +86,7 @@ input[type=checkbox] {
 .actions, .card-heading { flex-wrap: wrap; }
 .brand > :is(h1, p) { font-size: 1.17rem; font-weight: 690; letter-spacing: -.025em; color: inherit; }
 .form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: end; }
+.endpoint-field { margin-block-start: 12px; }
 .form-hint, .optional { font-size: .85rem; }
 .optional { color: var(--muted); font-weight: 400; }
 form > :is(.actions, button, .form-hint) { margin-top: 12px; }

@@ -1,5 +1,69 @@
 export const extraFilterKey = "extraDnsFilters";
 
+export const personalProviders = {
+  controld: {
+    name: "Control D", host: "dns.controld.com",
+    path: /^\/[a-z0-9_-]+(?:\/[a-z0-9-]+)?\/?$/i,
+    placeholder: "https://dns.controld.com/…",
+    hint: "Copy the DoH URL or resolver ID from Endpoints. Use the default zero-address block response.",
+    guide: "https://docs.controld.com/docs/deployment"
+  },
+  nextdns: {
+    name: "NextDNS", host: "dns.nextdns.io",
+    path: /^\/[0-9a-f]{6}(?:\/[^/]+)?\/?$/i,
+    placeholder: "https://dns.nextdns.io/…",
+    hint: "Copy the DoH URL or profile ID from Setup. Turn off Block Page so blocked queries return a zero address.",
+    guide: "https://my.nextdns.io/"
+  },
+  safedns: {
+    name: "SafeDNS", host: "doh.safedns.com",
+    path: /^\/$/,
+    placeholder: "https://<token>.doh.safedns.com/",
+    hint: "Copy the Encrypted DNS policy URL. Select the empty DNS answer block-page option in SafeDNS so the extension can stop blocked visits.",
+    guide: "https://docs.safedns.com/books/installation-guides/page/encrypted-dns-setup-dohdot"
+  }
+};
+
+export function personalProviderId(endpoint) {
+  if (!endpoint) return null;
+  try {
+    const {hostname} = new URL(endpoint);
+    if (/^(?:[a-z0-9-]+\.)?doh\.safedns\.com$/.test(hostname)) return "safedns";
+    return Object.keys(personalProviders).find(id => personalProviders[id].host === hostname) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function endpointUrl(value, id) {
+  const input = typeof value === "string" ? value.trim() : "";
+  const selected = id ?? (input.includes("://") ? personalProviderId(input) : "controld");
+  const provider = Object.hasOwn(personalProviders, selected) ? personalProviders[selected] : null;
+  if (!provider) throw new Error("Choose a supported personal DNS provider.");
+
+  let url;
+  try {
+    const address = input.includes("://") || selected === "safedns" ? input : `https://${provider.host}/${input}`;
+    url = new URL(address);
+  } catch {
+    throw new Error(`Enter the DNS-over-HTTPS address for ${provider.name}.`);
+  }
+  if (url.protocol !== "https:" || personalProviderId(url.href) !== selected || url.port ||
+      url.username || url.password || url.search || url.hash || !provider.path.test(url.pathname)) {
+    throw new Error(`Enter the personal DNS-over-HTTPS address for ${provider.name}.`);
+  }
+  return url.href.replace(/\/$/, "");
+}
+
+export function personalProviderLabel(endpoint) {
+  const provider = personalProviders[personalProviderId(endpoint)];
+  return provider ? "Custom " + provider.name : "";
+}
+
+export function isPersonalProviderLabel(label) {
+  return Object.values(personalProviders).some(provider => "Custom " + provider.name === label);
+}
+
 export const publicFilters = [
   {id: "controld", name: "Control D Family Friendly", endpoint: "https://freedns.controld.com/family", required: true},
   {id: "cleanbrowsing", name: "CleanBrowsing Family", endpoint: "https://doh.cleanbrowsing.org/doh/family-filter/", required: true},

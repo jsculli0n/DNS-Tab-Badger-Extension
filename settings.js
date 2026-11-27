@@ -1,6 +1,6 @@
 import {exceptionHostname, exceptionSettings} from "./exceptions.js";
 import {siteHostname} from "./dns.js";
-import {extraFilterKey, extraFilters, publicFilters} from "./providers.js";
+import {extraFilterKey, extraFilters, isPersonalProviderLabel, personalProviders, publicFilters} from "./providers.js";
 import {answerLabel, renderAnswers, setStatus} from "./result-view.js";
 
 const element = id => document.getElementById(id);
@@ -10,6 +10,18 @@ const domainDetail = element("domain-detail");
 const domainAnswers = element("domain-answers");
 const settingsForm = element("settings");
 const endpoint = element("endpoint");
+const providerSelect = element("personal-provider");
+for (const [id, provider] of Object.entries(personalProviders)) {
+  providerSelect.add(new Option(provider.name, id));
+}
+
+function showProviderHelp() {
+  const {placeholder, hint, guide} = personalProviders[providerSelect.value];
+  endpoint.placeholder = placeholder;
+  element("provider-hint").textContent = hint;
+  element("provider-guide").href = guide;
+}
+providerSelect.addEventListener("change", showProviderHelp);
 const profileFeedback = element("profile-feedback");
 const profileButtons = ["verify", "change", "activate", "cancel", "save-profile", "close-form"].map(element);
 const dialog = element("confirm-change");
@@ -88,10 +100,10 @@ function formatTime(time) {
   return new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
 }
 
-function displayControlDCheck(configured, verifiedAt) {
+function displayProfileCheck(configured, verifiedAt) {
   const text = configured ? verifiedAt ? "Connected" : "Check needed" : "Optional";
   const state = configured ? verifiedAt ? "on" : "waiting" : "ready";
-  setStatus(element("control-d-check"), text, state);
+  setStatus(element("personal-dns-check"), text, state);
 }
 
 function showForm(action) {
@@ -101,6 +113,8 @@ function showForm(action) {
   element("close-form").hidden = !current?.configured;
   endpoint.value = "";
   if (!action) return;
+  providerSelect.value = current?.activeProvider ?? "controld";
+  showProviderHelp();
   element("profile-name").value = "";
   element("save-profile").textContent = formLabels[action];
 }
@@ -108,11 +122,12 @@ function showForm(action) {
 function render(data) {
   current = data;
   const {configured, verifiedAt, availableAt} = data;
-  displayControlDCheck(configured, verifiedAt);
-  element("custom-name").textContent = configured ? data.activeName : "Custom Control D";
+  displayProfileCheck(configured, verifiedAt);
+  const providerName = personalProviders[data.activeProvider]?.name ?? "Personal DNS";
+  element("custom-name").textContent = configured ? `${providerName} · ${data.activeName}` : "Personal DNS";
   setStatus(element("custom-status"), configured ? "Required" : "Not set up", configured ? "on" : "ready");
   element("profile-status").textContent = verifiedAt
-    ? `${data.activeName} · Last connection check ${formatTime(verifiedAt)}.`
+    ? `${providerName} · ${data.activeName} · Last connection check ${formatTime(verifiedAt)}.`
     : configured ? "Profile added. Check the connection using example.com." : "No personal resolver connected. The public filters are on.";
   element("change").disabled = Boolean(availableAt);
   element("pending").hidden = !availableAt;
@@ -126,7 +141,8 @@ function updateCountdown() {
   const remaining = current.availableAt - Date.now();
   const minutes = Math.max(0, Math.ceil(remaining / 60000));
   const hours = Math.floor(minutes / 60);
-  const pair = current.activeName + " → " + current.pendingName;
+  const pendingProvider = personalProviders[current.pendingProvider]?.name ?? "Personal DNS";
+  const pair = `${current.activeName} → ${pendingProvider} · ${current.pendingName}`;
   element("activate").disabled = remaining > 0 || profileBusy;
   element("pending-status").textContent = remaining > 0
     ? `${pair} · Available in ${hours}h ${minutes % 60}m (${formatTime(current.availableAt)}).`
@@ -176,7 +192,7 @@ for (const [id, type] of [["activate", "activate-change"], ["cancel", "cancel-ch
 settingsForm.addEventListener("submit", event => {
   event.preventDefault();
   if (profileBusy || !formAction) return;
-  const message = {type: formAction, endpoint: endpoint.value, name: element("profile-name").value};
+  const message = {type: formAction, endpoint: endpoint.value, provider: providerSelect.value, name: element("profile-name").value};
   if (formAction === "schedule-change") {
     dialog.returnValue = "cancel";
     dialog.addEventListener("close", () => {
@@ -223,7 +239,7 @@ domainForm.addEventListener("submit", async event => {
     if (!hostname) throw new Error("Enter a public website domain.");
     showDomainResult("checking", "Checking " + hostname, "Waiting for DNS replies…");
     const {result, provider, unavailable = [], answers} = await send({type: "check-domain", domain: "https://" + hostname});
-    const allowedBy = provider === "Custom Control D" ? "your Control D profile" : "the reachable filters";
+    const allowedBy = isPersonalProviderLabel(provider) ? "your " + provider.slice("Custom ".length) + " profile" : "the reachable filters";
     const incomplete = unavailable.length > 0 || Object.values(answers || {}).includes("no-address");
     const state = result === "allowed" && incomplete ? "partial" : result;
     const messages = {
@@ -232,8 +248,8 @@ domainForm.addEventListener("submit", async event => {
       partial: ["Site allowed with fewer filters", `${hostname} was allowed by ${allowedBy}. Some filters couldn’t verify it.`],
       nxdomain: ["Domain not found", `${provider} could not find ${hostname}. No content block was confirmed.`],
       refused: ["Lookup refused", `${provider} declined the lookup for ${hostname}.`],
-      unavailable: ["Site could not be verified", provider === "Custom Control D"
-        ? `Your required Control D connection couldn’t verify ${hostname}.`
+      unavailable: ["Site could not be verified", isPersonalProviderLabel(provider)
+        ? `Your required personal DNS profile couldn’t verify ${hostname}.`
         : `The enabled providers couldn’t verify ${hostname}.`],
       "no-address": ["No address found", `There was no IP address for ${hostname}.`]
     };
@@ -247,7 +263,7 @@ domainForm.addEventListener("submit", async event => {
 });
 
 send({type: "profile-status"}).then(render, error => {
-  setStatus(element("control-d-check"), "Unavailable", "unavailable");
+  setStatus(element("personal-dns-check"), "Unavailable", "unavailable");
   setStatus(element("profile-status"), error.message, "error");
 });
 
@@ -353,7 +369,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[extraFilterKey]) renderFilterSettings(changes[extraFilterKey].newValue);
   if (area === "local" && changes.settings) {
     const settings = changes.settings.newValue;
-    displayControlDCheck(Boolean(settings?.endpoint), settings?.verifiedAt);
+    displayProfileCheck(Boolean(settings?.endpoint), settings?.verifiedAt);
   }
 });
 
