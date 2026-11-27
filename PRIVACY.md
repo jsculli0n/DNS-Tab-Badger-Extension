@@ -1,0 +1,41 @@
+# DNS Tab Badger privacy policy
+
+**Effective 27 November 2026**
+
+DNS Tab Badger checks site hostnames against family DNS filters in Chrome and Edge. It runs in your browser and sends lookups directly to the enabled DNS providers. The project operates no server that receives your browsing data. The extension has no advertising, analytics, or data sales.
+
+## DNS lookups
+
+For an eligible site visit or a manual check, the extension sends the hostname, such as `example.com`, to the enabled providers using DNS over HTTPS. The extension handles the full address locally when it checks a navigation or offers a retry. The DNS queries carry the hostname and DNS protocol fields. The extension sends them without browser cookies or a referrer.
+
+Each provider can see the source IP address of the connection. If you connect a personal Control D profile, its resolver ID is part of the address used to reach Control D. Verifying the connection sends a lookup for `example.com`. Providers handle lookups according to their own policies and settings, including any logging you enable on your personal Control D profile.
+
+- [Control D privacy policy](https://controld.com/privacy)
+- [Cloudflare public DNS privacy](https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/)
+- [CleanBrowsing privacy agreement](https://cleanbrowsing.org/privacy)
+- [AdGuard DNS privacy policy](https://adguard-dns.io/en/privacy.html)
+- [Cisco OpenDNS privacy statement](https://www.opendns.com/privacy-policy/)
+- [CIRA Canadian Shield privacy policy](https://www.cira.ca/en/canadian-shield/privacy/)
+- [DNS4EU data protection and privacy](https://joindns4.eu/learn/data-protection-and-privacy)
+
+## Data kept in your browser
+
+- **Settings.** The extension stores your provider selections, Control D address and profile name, pending changes, site exceptions, and setup progress in your browser profile. If you use Settings lock, it stores a salted password verifier. It uses the password locally to create or check that verifier.
+- **Recent checks.** The browser session holds per-tab verdicts, cached DNS decisions, and retry addresses when needed. The extension can reuse a full approval for up to 15 minutes, an approval with an unavailable provider for up to one minute, and a confirmed block for up to 24 hours. Closing and restarting the browser clears its extension session storage.
+- **Notifications.** Desktop notifications use a general message. The site hostname is available in the browser on the notice page under **Show details**.
+
+## Browser permissions
+
+The extension uses tab and navigation access to see top-level addresses, check sites, show the toolbar status, and display a notice when a site is stopped. Storage keeps your settings and recent checks. Notifications report a stopped site or a problem replacing the tab. Resolver access lets the extension contact the supported providers over HTTPS.
+
+**First-visit protection** asks for additional access to HTTP and HTTPS sites. It uses browser request rules to hold ordinary top-level visits on a local checking page while the DNS check runs. Turning it off releases that optional website access.
+
+## Manage your data
+
+Under **Protection > Saved site checks**, you can clear cached DNS decisions. Under **Exceptions**, you can remove site exceptions and cancel pending requests. You can remove the extension from Chrome or Edge to clear its stored data from that browser profile. DNS providers handle any data they retain under their own policies.
+
+## Contact and updates
+
+For a privacy question, use [GitHub Issues](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues). Issues are public. Keep private URLs, browsing history, passwords, and resolver IDs out of your report.
+
+The current policy is published [on GitHub](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/blob/main/PRIVACY.md) and bundled with the extension.

@@ -1,72 +1,80 @@
 # DNS Tab Badger
 
-DNS Tab Badger checks the sites you open in Chrome or Edge on Windows against family DNS filters and an optional Control D profile. The toolbar badge shows the decision for the current tab.
+<img src="icon.png" width="72" height="72" alt="DNS Tab Badger icon">
+
+Family DNS filtering for Chrome and Edge on Windows. DNS Tab Badger checks the sites you open against several family filters and shows the result in the toolbar. It can help you avoid adult sites or set up filtering in a family browser.
+
+**[Download the latest release](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/releases/latest)** · **[Privacy policy](PRIVACY.md)** · **[Report an issue](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues)**
 
 ## Install or update
 
-1. In GitHub, select **Code > Download ZIP** and extract it.
+1. Open the [latest release](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/releases/latest), download **Source code (zip)** under **Assets**, and extract it.
 2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
 3. Select **Load unpacked** and choose the folder containing `manifest.json`.
 
-To update, extract the new files over the same extension folder and select **Reload** on the extensions page.
+To update, extract the new files over the same extension folder and select **Reload** on the extensions page. Keep that folder in place so the browser can load the extension.
 
-## How filtering works
+## Set up protection
 
-Every fresh check asks the enabled public filters in parallel. Control D Family Friendly, CleanBrowsing Family and Cloudflare Families are always enabled. Under **Protection > Your DNS filters**, choose at least one more from AdGuard Family, Cisco OpenDNS FamilyShield, CIRA Canadian Shield Family and DNS4EU Child Protection. AdGuard is selected by default, so existing installations start with the same four public filters. Changes are covered by Settings lock and clear saved decisions.
+In the toolbar popup, choose **Open settings**. The **Protection checklist** shows which options are set up.
 
-Your personal Control D profile is checked alongside the public filters when connected. A confirmed block from any enabled provider stops the visit, even when another provider allows the site.
+1. Turn on **First-visit protection** to check ordinary links before the page loads.
+2. If public filters are often unreachable on your network, connect a personal Control D profile with the **Adult Content** filter enabled. [Control D filter guide](https://docs.controld.com/docs/filters)
+3. Set a **Settings lock** password to protect changes to your filters, site exceptions, and first-visit protection. Someone you trust can keep the password for your own browser. A parent or caregiver can keep it for a family browser.
+4. Open **Help & checks** to preview the block notice. On a block, **Leave this site** opens a new tab page and **Close tab** exits directly. **Show details** reveals the hostname.
 
-Provider setup references are available for [Cisco OpenDNS FamilyShield](https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https), [CIRA Canadian Shield Family](https://www.cira.ca/en/canadian-shield/configure/summary-cira-canadian-shield-dns-resolver-addresses/) and [DNS4EU Child Protection](https://joindns4.eu/for-public).
+Apply these settings in each browser profile your family uses. Settings unlock for the current settings tab until you close or reload it. Anyone who controls the browser can disable the extension or clear its data.
 
-Public filters that fail or time out appear as unavailable. Your configured Control D profile must allow the site and can verify it when all public filters are unreachable. Without a configured profile, at least one public filter must allow the site. Unverified checks and plain DNS `NXDOMAIN` or `REFUSED` replies show a retry notice.
+## DNS providers
 
-### Saved checks
+Choose your public providers in **Protection > Your DNS filters**. Keep at least four enabled. Changes clear saved checks and are covered by Settings lock.
 
-- Full approvals are cached for up to 15 minutes. An approval with an unavailable provider is cached for up to one minute. Recovery on another check also puts affected approvals up for rechecking on the next visit.
-- Confirmed blocks, including zero-address replies and explicit DNS policy blocks, are cached for up to 24 hours.
-- Switching profiles clears saved checks. After editing a Control D rule, clear checks under **Protection > Saved site checks**. Manual checks and **Retry** ask for fresh answers.
+| Always enabled | Choose at least one |
+| --- | --- |
+| Control D Family Friendly | AdGuard Family (selected by default) |
+| CleanBrowsing Family | [Cisco OpenDNS FamilyShield](https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https) |
+| Cloudflare Families | [CIRA Canadian Shield Family](https://www.cira.ca/en/canadian-shield/configure/summary-cira-canadian-shield-dns-resolver-addresses/) |
+| | [DNS4EU Child Protection](https://joindns4.eu/for-public) |
 
-## Connect Control D
+### Connect a personal Control D profile
 
-From the toolbar, choose **Open settings**, then **Protection > Your Control D connection**. Enter the DNS-over-HTTPS URL or resolver ID from your Control D dashboard and select **Connect**. The connection check looks up `example.com`. Use the default blocked-query response (`0.0.0.0` or `::`) so the extension can recognise blocks.
+Open **Protection > Your Control D connection**. Enter the DNS-over-HTTPS URL or resolver ID from your Control D dashboard and select **Connect**. The connection check looks up `example.com`. Use the default blocked-query response (`0.0.0.0` or `::`) so the extension can recognise blocks.
 
 To change profiles, choose **Request a switch**. The current profile stays active during the 24-hour wait. Afterward, choose **Switch profile** to check and activate the new connection.
 
-## First-visit protection
+## How filtering works
 
-Open **Protection > First-visit protection**, turn it on and grant website access. The browser then holds ordinary top-level HTTP(S) GET visits on a local checking page until it has a decision. A redirect to another origin goes through the check again. POST forms keep the usual navigation check so their contents are never replayed.
+Fresh checks ask the enabled public filters and your personal Control D profile, if connected, in parallel. **A confirmed block from any enabled provider stops the visit**, even when another provider allows it.
 
-Turning off first-visit protection releases its optional website access. If Chrome or Edge drops the resolver grants as well, the extension reloads to restore them. A reload clears saved checks and locks any unlocked settings tab. The browser may remember your consent if you turn first-visit protection back on.
+Public filters that fail or time out appear as unavailable. Your connected Control D profile must allow the site and can verify it when all public filters are unreachable. If you use only public filters, at least one must allow the site. Unverified checks and plain DNS `NXDOMAIN` or `REFUSED` replies show a retry notice. To see the replies for the current tab, open **How was this decided?** in the toolbar popup.
 
-With this setting off, a page may begin loading while the extension checks it. Browser-internal pages, private hostnames, IP addresses and embedded content are outside first-visit protection. Requests served by a site's service worker can also fall outside the browser's request rules. Domain-level filtering can only make decisions about entire hostnames.
+### First-visit protection and coverage
 
-## Set up protection for yourself or your family
+With **First-visit protection** and its optional website permission enabled, the browser holds ordinary top-level HTTP and HTTPS GET visits on a local checking page until it has a decision. Redirects to another origin go through the check again. POST forms keep the usual navigation check and their contents are never replayed. With the option off, a page may begin loading during its check.
 
-1. Open the **Protection checklist** and turn on **First-visit protection** to hold ordinary links before the page loads.
-2. If the public filters are often unreachable, connect a Control D profile with the **Adult Content** filter enabled. [Control D filter guide](https://docs.controld.com/docs/filters)
-3. Set a **Settings lock** password to protect changes to filters, exceptions and first-visit protection. For your own browsing, someone you trust can keep the password. For a family browser, a parent or caregiver can keep it.
-4. Preview the block notice from **Help & checks**. On a confirmed block, **Leave this site** opens a new tab page in place and **Close tab** exits directly. The site hostname is behind **Show details**.
+Filtering works at hostname level. First-visit protection excludes browser-internal pages, private hostnames, IP addresses, and embedded content. Requests served by a site's service worker can also fall outside the browser's request rules.
 
-Check each browser profile your family uses. Someone with control of the browser can disable the extension or clear its data, and the extension’s checks cover the browser profile where it is installed.
+Turning off First-visit protection releases its optional website access. If Chrome or Edge drops the resolver grants as well, the extension reloads to restore them. A reload clears saved checks and locks any unlocked settings tab. The browser may remember your consent when you turn the option back on.
 
-### Delay exceptions
+### Saved checks
 
-Under **Exceptions**, turn on **Delay new exceptions** to wait 24 hours before applying a new exception or adding subdomains to an existing one. The request appears under **Pending exceptions**. Select **Apply** when it is ready, or cancel it at any time. An existing exact-host exception still covers that hostname while a wider request is pending.
+- Full approvals are cached for up to 15 minutes. An approval with an unavailable provider is cached for up to one minute. When a provider responds on another check, affected approvals are rechecked on the next visit.
+- Confirmed blocks, including zero-address replies and explicit DNS policy blocks, are cached for up to 24 hours.
+- Switching profiles clears saved checks. After editing a Control D rule, clear checks under **Protection > Saved site checks**. Manual checks and **Retry** ask for fresh answers.
 
-You can narrow or remove an active exception immediately. Removing it also cancels any pending change for that hostname. To turn off the delay, request it, wait 24 hours, and confirm. Pending exceptions keep their original deadlines. Requests and deadlines survive browser restarts.
+### Site exceptions
 
-## Settings and privacy
+Under **Exceptions**, add a hostname by itself or include its subdomains. Exceptions apply across Control D profiles in the installation. Network DNS still applies, and manual checks still ask the enabled providers.
 
-- **Protection** shows the last decision across tabs and unavailable providers. To see the replies for the current tab, expand the explanation in the toolbar popup.
-- **Settings lock** can require a password to open settings. Unlocking lasts until you reload or close that settings tab. Anyone with control of the browser can disable the extension or clear its data.
-- **Exceptions** can cover a hostname alone or include its subdomains. They apply across extension profiles. Network DNS still applies, and manual checks still ask the providers.
-- **Help & checks** can run a manual lookup, preview the blocked page, test a notification or reopen the setup guide.
+Turn on **Delay new exceptions** to wait 24 hours before applying a new or broader exception. In **Pending exceptions**, select **Apply** once it is ready or cancel at any time. Existing exceptions keep their scope during that wait. You can narrow or remove them immediately. To disable the delay, request the change, wait 24 hours, and confirm. Pending requests keep their original deadlines across browser restarts.
 
-DNS lookups send the hostname to the configured providers. Connection settings and exceptions are stored in the browser. Recent site decisions and retry links are stored for the browser session. Desktop notifications omit the hostname. On a notice, **Show details** reveals it and **Leave this site** opens a new tab page.
+## Privacy and support
+
+DNS lookups send the hostname to the enabled DNS providers. The extension stores settings and exceptions in your browser profile, with recent site checks kept for the browser session. Read the [privacy policy](PRIVACY.md) here or open **Privacy policy** in the extension popup. For bug reports, open a [GitHub issue](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues) and leave out private URLs, passwords, and Control D resolver IDs.
 
 ## Run the tests
 
-With Node.js 24, run the resolver tests using simulated DNS responses.
+Use Node.js 24 to run the resolver tests with simulated DNS responses.
 
 ```sh
 node --test
