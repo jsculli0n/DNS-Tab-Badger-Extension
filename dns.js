@@ -48,7 +48,16 @@ function nameEnd(data, offset) {
   throw new Error("The resolver returned an invalid DNS name.");
 }
 
-function classifyAnswer(buffer, query, recordType) {
+function matchesBlockAddress(address, blockAddresses) {
+  if (address.every(byte => byte === 0)) return true;
+  // Some resolvers return IPv4-mapped block pages for AAAA lookups.
+  const mapped = address.length === 16 && address[10] === 255 && address[11] === 255 &&
+    address.subarray(0, 10).every(byte => byte === 0);
+  const bytes = mapped ? address.subarray(12) : address;
+  return blockAddresses.some(known => known.length === bytes.length && known.every((byte, i) => byte === bytes[i]));
+}
+
+function classifyAnswer(buffer, query, recordType, blockAddresses) {
   const bytes = new Uint8Array(buffer);
   const dns = new DataView(buffer);
   const questionEnd = query.length - 11; // The reply may omit the OPT record.
@@ -61,7 +70,7 @@ function classifyAnswer(buffer, query, recordType) {
   let status = bytes[3] & 0x0f;
   let foundAddress = false;
   let policyBlock = false;
-  let zeroAddress = false;
+  let blockedAddress = false;
   let offset = questionEnd;
   const answers = dns.getUint16(6);
   const additionalStart = answers + dns.getUint16(8);
@@ -89,12 +98,12 @@ function classifyAnswer(buffer, query, recordType) {
       }
     }
     if (index < answers && type === recordType && dnsClass === 1 && length === (recordType === 1 ? 4 : 16)) {
-      if (bytes.subarray(offset, offset + length).every(byte => byte === 0)) zeroAddress = true;
+      if (matchesBlockAddress(bytes.subarray(offset, offset + length), blockAddresses)) blockedAddress = true;
       foundAddress = true;
     }
     offset += length;
   }
-  if (policyBlock || (status === 0 && zeroAddress)) return "blocked";
+  if (policyBlock || (status === 0 && blockedAddress)) return "blocked";
   if (status === 3) return "nxdomain";
   if (status === 5) return "refused";
   if (status !== 0) throw new Error(`The resolver returned DNS error ${status}.`);
@@ -105,7 +114,7 @@ export function shouldBlock(result) {
   return ["blocked", "nxdomain", "refused"].includes(result);
 }
 
-async function queryAddress(endpoint, hostname, recordType, signal) {
+async function queryAddress(endpoint, hostname, recordType, signal, blockAddresses) {
   const query = makeQuery(hostname, recordType);
   const encoded = btoa(String.fromCharCode(...query))
     .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -121,11 +130,11 @@ async function queryAddress(endpoint, hostname, recordType, signal) {
   if (response.headers.get("content-type")?.split(";")[0].trim() !== "application/dns-message") {
     throw new Error("The endpoint did not return a DNS message. Check its DoH URL.");
   }
-  return classifyAnswer(await response.arrayBuffer(), query, recordType);
+  return classifyAnswer(await response.arrayBuffer(), query, recordType, blockAddresses);
 }
 
-export async function lookup(endpoint, hostname) {
+export async function lookup(endpoint, hostname, blockAddresses = []) {
   const signal = AbortSignal.timeout(5000);
-  const ipv4 = await queryAddress(endpoint, hostname, 1, signal);
-  return ipv4 === "no-address" ? queryAddress(endpoint, hostname, 28, signal) : ipv4;
+  const ipv4 = await queryAddress(endpoint, hostname, 1, signal, blockAddresses);
+  return ipv4 === "no-address" ? queryAddress(endpoint, hostname, 28, signal, blockAddresses) : ipv4;
 }

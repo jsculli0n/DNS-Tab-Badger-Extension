@@ -1,13 +1,15 @@
-import {gatePage, gateEnabled, toggleGate, permitResume, clearResume} from "./first-visit.js";
+import {gatePage, gateEnabled, gateStatus, toggleGate, cleanDisabledGate, permitResume, clearResume} from "./first-visit.js";
 import {settingsAccess} from "./settings-lock.js";
-import {matchingException, updateException} from "./exceptions.js";
+import {matchingException, updateException, updateExceptionDelay} from "./exceptions.js";
 import {cacheSummary, clearAllowed} from "./allowed-cache.js";
 import {checkFilters} from "./filters.js";
+import {extraFilterKey, extraFilters, validateExtraFilters} from "./providers.js";
 import {shouldBlock, siteHostname} from "./dns.js";
 import {profileStatus, updateProfile} from "./profiles.js";
 
 chrome.runtime.onInstalled.addListener(({reason}) => {
   if (reason === "install") void chrome.tabs.create({url: chrome.runtime.getURL("setup.html")});
+  if (reason === "update") void cleanDisabledGate({upgrade: true}).catch(() => {});
 });
 
 const pendingNavigation = new Map();
@@ -31,6 +33,7 @@ function isCurrent(tabId, navigation, hostname, tab) {
 
 const notices = new Map();
 const noticePage = chrome.runtime.getURL("blocked.html");
+const checkErrorMessage = "DNS Tab Badger couldn’t complete the check. Try again.";
 
 const healthLabels = {
   ready: ["", "Waiting for a site check"],
@@ -41,6 +44,7 @@ const healthLabels = {
   refused: ["?", "Lookup refused"],
   exception: ["EX", "Site exception applied"],
   unavailable: ["!", "Site could not be checked"],
+  "check-error": ["!", "Extension check failed"],
   error: ["!", "Could not stop a site"]
 };
 
@@ -59,11 +63,46 @@ async function setHealth(state, decision = {}, tabId, hostname) {
 }
 
 function recordDecision(decision, tabId, hostname) {
+  if (decision.rule) return setHealth("exception", {rule: decision.rule}, tabId, hostname);
   const incomplete = decision.unavailable?.length || Object.values(decision.answers || {}).includes("no-address");
   const state = decision.result === "allowed"
     ? (incomplete ? "partial" : "ok")
     : decision.result;
   return setHealth(state, decision, tabId, hostname);
+}
+
+async function sitePolicy(hostname) {
+  const {settings, exceptions, [extraFilterKey]: selected} =
+    await chrome.storage.local.get(["settings", "exceptions", extraFilterKey]);
+  return {endpoint: settings?.endpoint, rule: matchingException(exceptions, hostname), selection: extraFilters(selected)};
+}
+
+async function checkWithPolicy(hostname, tabIsCurrent, fresh) {
+  let policy = await sitePolicy(hostname);
+  while (await tabIsCurrent()) {
+    const {endpoint, rule, selection} = policy;
+    const decision = rule ? {result: "allowed", rule} : await checkFilters(endpoint, hostname, {fresh, selection});
+    if (!await tabIsCurrent()) return null;
+    policy = await sitePolicy(hostname);
+    if (policy.endpoint === endpoint && policy.rule === rule && policy.selection.join() === selection.join()) return decision;
+  }
+  return null;
+}
+
+async function checkFromPage(tabId, address, hostname, fresh) {
+  const tabIsCurrent = async () => {
+    const tab = await chrome.tabs.get(tabId);
+    return tab.url === address && (!tab.pendingUrl || tab.pendingUrl === address);
+  };
+  let decision;
+  try {
+    decision = await checkWithPolicy(hostname, tabIsCurrent, fresh);
+  } catch {
+    if (await tabIsCurrent().catch(() => false)) await setHealth("check-error", {}, tabId, hostname);
+    throw new Error(checkErrorMessage);
+  }
+  if (!decision) throw new Error("The tab has moved on.");
+  return decision;
 }
 
 async function initializeBadge() {
@@ -83,10 +122,11 @@ async function stopTab(tabId, hostname, url, result, provider) {
     await redirect;
   } catch {
     await setHealth("error", {}, tabId, hostname);
-    await notify("The extension could not replace a tab. Close the affected tab.");
-    return;
+    void notify("The extension could not replace a tab. Close the affected tab.").catch(() => {});
+    return false;
   }
-  if (result === "blocked") await notify("A site was stopped. See the browser tab for details.");
+  if (result === "blocked") void notify("A site was stopped. See the browser tab for details.").catch(() => {});
+  return true;
 }
 
 async function checkNavigation({tabId, frameId, url}) {
@@ -103,31 +143,13 @@ async function checkNavigation({tabId, frameId, url}) {
 
   const navigation = Symbol();
   pendingNavigation.set(tabId, navigation);
+  const tabIsCurrent = async () => pendingNavigation.get(tabId) === navigation &&
+    isCurrent(tabId, navigation, hostname, await chrome.tabs.get(tabId));
   try {
-    const {settings, exceptions} = await chrome.storage.local.get(["settings", "exceptions"]);
-    if (pendingNavigation.get(tabId) !== navigation) return;
-    const rule = matchingException(exceptions, hostname);
-    if (rule) {
-      await setHealth("exception", {rule}, tabId, hostname);
-      return;
-    }
-    let endpoint = settings?.endpoint;
-    let decision;
-    while (pendingNavigation.get(tabId) === navigation) {
-      decision = await checkFilters(endpoint, hostname, {fresh: false});
-      const latest = await chrome.storage.local.get(["settings", "exceptions"]);
-      if (pendingNavigation.get(tabId) !== navigation) return;
-      const rule = matchingException(latest.exceptions, hostname);
-      if (rule) {
-        await setHealth("exception", {rule}, tabId, hostname);
-        return;
-      }
-      if (latest.settings?.endpoint === endpoint) break;
-      endpoint = latest.settings?.endpoint;
-    }
-    if (pendingNavigation.get(tabId) !== navigation) return;
-    const tab = await chrome.tabs.get(tabId);
-    if (!isCurrent(tabId, navigation, hostname, tab)) return;
+    // The browser may still report the previous URL before navigation commits.
+    const navigationIsCurrent = () => pendingNavigation.get(tabId) === navigation;
+    const decision = await checkWithPolicy(hostname, navigationIsCurrent, false);
+    if (!decision || !await tabIsCurrent()) return;
     const {result, provider} = decision;
     void recordDecision(decision, tabId, hostname);
     if (shouldBlock(result) || result === "unavailable") {
@@ -136,6 +158,11 @@ async function checkNavigation({tabId, frameId, url}) {
       notices.delete(tabId);
       void chrome.storage.session.remove("notice:" + tabId).catch(() => {});
     }
+  } catch {
+    const current = await tabIsCurrent().catch(() => null);
+    if (pendingNavigation.get(tabId) !== navigation || current === false) return;
+    void setHealth("check-error", {}, tabId, hostname);
+    if (current) await stopTab(tabId, hostname, url, "check-error", "");
   } finally {
     if (pendingNavigation.get(tabId) === navigation) pendingNavigation.delete(tabId);
   }
@@ -177,9 +204,7 @@ chrome.tabs.onRemoved.addListener(tabId => {
 let settingsQueue = Promise.resolve();
 chrome.permissions?.onRemoved?.addListener(({origins}) => {
   if (!origins?.length) return;
-  settingsQueue = settingsQueue.then(async () => {
-    if (!await gateEnabled()) await toggleGate(false);
-  }).catch(() => {});
+  void cleanDisabledGate().catch(() => {});
 });
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const fromSettings = sender.url === chrome.runtime.getURL("settings.html") &&
@@ -201,23 +226,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (original?.split("#")[0] === target) target = original;
       const hostname = siteHostname(target);
       if (!hostname || !await gateEnabled()) throw Error("First-visit protection is unavailable. Reopen the destination to continue.");
-      let settings, exceptions, decision, rule;
-      while (true) {
-        ({settings,exceptions} = await chrome.storage.local.get(["settings","exceptions"]));
-        rule = matchingException(exceptions, hostname);
-        decision = rule ? {result:"allowed"} : await checkFilters(settings?.endpoint, hostname, {fresh:false});
-        const latest = await chrome.storage.local.get(["settings","exceptions"]);
-        if (latest.settings?.endpoint === settings?.endpoint && matchingException(latest.exceptions, hostname) === rule) break;
-      }
-      const tab = await chrome.tabs.get(id);
-      if (tab.url !== sender.url || tab.pendingUrl && tab.pendingUrl !== sender.url) throw Error("The tab has moved on.");
-      if (rule) await setHealth("exception", {rule}, id, hostname);
-      else await recordDecision(decision, id, hostname);
+      const decision = await checkFromPage(id, sender.url, hostname, false);
+      void recordDecision(decision, id, hostname);
       if (decision.result !== "allowed") {
-        await stopTab(id, hostname, target, decision.result, decision.provider);
+        if (!await stopTab(id, hostname, target, decision.result, decision.provider)) {
+          throw new Error("The extension couldn’t show the site notice. Close this tab or retry.");
+        }
         return {};
       }
-      await permitResume(id, target);
+      try {
+        await permitResume(id, target);
+      } catch {
+        await setHealth("check-error", {}, id, hostname);
+        throw new Error(checkErrorMessage);
+      }
       return {resume:target};
     }
     let active;
@@ -225,7 +247,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       [active] = await chrome.tabs.query({active:true, lastFocusedWindow:true});
       const address = active?.pendingUrl || active?.url || "";
       const id = active?.id;
-      const host = siteHostname(address);
+      const onGate = address.startsWith(gatePage + "#");
+      const host = siteHostname(onGate ? address.slice(gatePage.length + 1) : address);
       const verdictKey = "verdict:" + id;
       const noticeKey = "notice:" + id;
       const saved = await chrome.storage.session.get([verdictKey, noticeKey]);
@@ -234,7 +257,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.type === "tab-status") {
         const verdict = saved[verdictKey];
         const matched = verdict && verdict.hostname === (onNotice ? notice.hostname : host);
-        const state = host ? (pendingNavigation.has(id) ? "checking" : "unchecked") : "empty";
+        const state = host ? (onGate || pendingNavigation.has(id) ? "checking" : "unchecked") : "empty";
         return {verdict: matched ? verdict : {state, hostname:host}, onNotice: Boolean(onNotice),
           retryToken: onNotice && notice.retry ? notice.token : null,
           lockEnabled: Boolean((await chrome.storage.local.get("settingsLock")).settingsLock)};
@@ -250,30 +273,43 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (!notice || source.url !== noticePage + "#" + notice.token) throw new Error("Notice details expired.");
       if (message.type === "details") return {hostname: notice.hostname, result: notice.result, provider: notice.provider};
       if (message.type !== "retry" || !notice.retry) throw new Error("Retry is unavailable.");
-      const {settings, exceptions} = await chrome.storage.local.get(["settings", "exceptions"]);
-      const exempt = matchingException(exceptions, notice.hostname);
-      const decision = exempt ? {result: "allowed"} : await checkFilters(settings?.endpoint, notice.hostname);
+      const decision = await checkFromPage(id, source.url, notice.hostname, true);
       const {result, provider} = decision;
-      const tab = await chrome.tabs.get(id);
-      if (tab.pendingUrl || tab.url !== noticePage + "#" + notice.token) throw new Error("The tab has moved on.");
-      if (exempt) void setHealth("exception", {rule:exempt}, id, notice.hostname);
-      else void recordDecision(decision, id, notice.hostname);
+      void recordDecision(decision, id, notice.hostname);
       if (result === "unavailable") throw new Error("Still unable to check this site. Try again later.");
       if (result !== "allowed") {
-        await stopTab(id, notice.hostname, notice.retry, result, provider);
+        if (!await stopTab(id, notice.hostname, notice.retry, result, provider)) {
+          throw new Error("The extension couldn’t show the site notice. Close this tab or retry.");
+        }
         return {};
       }
-      await chrome.tabs.update(id, {url: notice.retry});
+      try {
+        await chrome.tabs.update(id, {url: notice.retry});
+      } catch {
+        await setHealth("check-error", {}, id, notice.hostname);
+        throw new Error("The extension couldn’t reopen this tab. Try again.");
+      }
       return {};
     }
     if (fromSettings) {
       const access = await settingsAccess(message.type, message.password, sender.documentId);
-      if (message.type === "first-visit-status") return {enabled:await gateEnabled()};
+      if (message.type === "first-visit-status") return gateStatus();
       if (message.type === "set-first-visit") return toggleGate(message.enabled === true);
+      if (message.type === "set-exception-delay") return updateExceptionDelay(message.action);
+      if (message.type === "set-dns-filters") {
+        const selection = validateExtraFilters(message.selection);
+        const current = extraFilters((await chrome.storage.local.get(extraFilterKey))[extraFilterKey]);
+        if (current.join() !== selection.join()) {
+          await chrome.storage.local.set({[extraFilterKey]: selection});
+          await clearAllowed();
+          await setHealth("ready");
+        }
+        return {selection};
+      }
+      if (["save-exception", "remove-exception", "activate-exception", "cancel-exception"].includes(message.type)) {
+        return updateException(message.type, message.hostname, message.includeSubdomains);
+      }
       if (["lock-status","unlock","enable-lock","lock-now","disable-lock"].includes(message.type)) return access;
-    }
-    if (["save-exception", "remove-exception"].includes(message.type)) {
-      return updateException(message.type, message.hostname, message.includeSubdomains);
     }
     if (message.type === "cache-summary") return cacheSummary();
     if (message.type === "clear-allowed") {
@@ -294,8 +330,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "check-domain") {
       const hostname = siteHostname(message.domain);
       if (!hostname) throw new Error("Enter a public website domain.");
-      const {settings} = await chrome.storage.local.get("settings");
-      return checkFilters(settings?.endpoint, hostname);
+      const {endpoint, selection} = await sitePolicy(hostname);
+      return checkFilters(endpoint, hostname, {selection});
     }
     throw new Error("Unknown request.");
   }

@@ -1,6 +1,7 @@
 const again = document.getElementById("again");
 async function check() {
   again.hidden = true;
+  document.getElementById("message").textContent = "Waiting for a filter decision…";
   try {
     const response = await chrome.runtime.sendMessage({type:"first-visit-check"});
     if (!response || response.error) throw Error(response?.error || "The extension could not complete the check.");

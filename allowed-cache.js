@@ -1,7 +1,7 @@
 const storageKey = "allowedSiteDecisions";
+const minute = 60 * 1000;
 const hour = 60 * 60 * 1000;
-const lifetimes = {allowed: 3 * hour, blocked: 24 * hour};
-const partialApprovalLifetime = 60 * 1000;
+const lifetimes = {allowed: 15 * minute, blocked: 24 * hour};
 const limit = 128;
 const pending = new Map();
 let entries = new Map();
@@ -9,17 +9,20 @@ let writes = Promise.resolve();
 
 function checkLifetime(decision) {
   const result = decision.result ?? "allowed";
-  return result === "allowed" && decision.unavailable?.length ? partialApprovalLifetime : lifetimes[result];
+  return result === "allowed" && decision.unavailable?.length ? minute : lifetimes[result];
 }
 
 const ready = chrome.storage.session.get(storageKey).then(data => {
   const saved = data[storageKey];
   if (Array.isArray(saved)) {
-    entries = new Map(saved.map(([key, entry]) => {
-      const checkedAt = entry.checkedAt ?? entry.until - lifetimes[entry.result ?? "allowed"];
+    const now = Date.now();
+    entries = new Map(saved.flatMap(([key, entry]) => {
+      const result = entry.result ?? "allowed";
+      const checkedAt = Number.isFinite(entry.checkedAt) ? entry.checkedAt :
+        result === "blocked" ? entry.until - lifetimes.blocked : NaN;
       const until = Math.min(entry.until, checkedAt + checkLifetime(entry));
-      return [key, {...entry, checkedAt, until}];
-    }).filter(([, entry]) => entry.until > Date.now()).slice(-limit));
+      return until > now ? [[key, {...entry, result, checkedAt, until}]] : [];
+    }).slice(-limit));
   }
   return chrome.storage.session.remove("allowedDnsChecks");
 }).catch(() => {});
@@ -59,8 +62,7 @@ export async function checkSite(key, fresh, run) {
   if (pending.has(key)) return pending.get(key);
   const entry = entries.get(key);
   if (!fresh && entry?.until > Date.now()) {
-    const result = entry.result ?? "allowed";
-    return {...entry, result, checkedAt: entry.checkedAt ?? entry.until - lifetimes[result], allCached: true};
+    return {...entry, allCached: true};
   }
   const work = run().then(async decision => {
     decision.checkedAt = Date.now();

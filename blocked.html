@@ -13,9 +13,12 @@
       <img src="icon.png" alt="" width="36" height="36">
       <h1>Site stopped</h1>
     </header>
-    <p id="encouragement" hidden></p>
+    <p id="encouragement" hidden>You can take a moment and leave this site.</p>
     <p id="block-reason"></p>
-    <button type="button" id="new-tab">Leave this site</button>
+    <div class="actions">
+      <button type="button" id="new-tab">Leave this site</button>
+      <button type="button" id="close-tab" hidden>Close tab</button>
+    </div>
     <details id="details"><summary>Show details</summary><p id="blocked-site"></p></details>
     <button type="button" id="retry" hidden>Retry</button>
     <p id="retry-status" role="status"></p>

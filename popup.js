@@ -4,6 +4,7 @@ const verdicts = {
   partial: ["Site allowed", "Some filters could not verify the site at the time of this check."],
   blocked: ["Site blocked", "A family filter stopped this visit."],
   unavailable: ["Site paused", "The filters could not verify this site."],
+  "check-error": ["Extension check failed", "DNS Tab Badger couldn’t complete the check. Try again or close the tab."],
   refused: ["Lookup refused", "A provider declined the lookup."],
   nxdomain: ["Domain not found", "A provider could not find this domain."],
   exception: ["Exception applied", "A saved exception covers this hostname."],

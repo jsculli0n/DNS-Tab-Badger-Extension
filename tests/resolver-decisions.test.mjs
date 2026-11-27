@@ -23,14 +23,39 @@ const tab = {id: 1};
 const getURL = path => `chrome-extension://test/${path}`;
 const onMessage = event();
 const onBeforeNavigate = event();
+const webOrigins = ["http://*/*", "https://*/*"];
+const resolverOrigins = ["https://dns.controld.com/*", "https://freedns.controld.com/*",
+  "https://doh.cleanbrowsing.org/*", "https://family.cloudflare-dns.com/*", "https://family.adguard-dns.com/*",
+  "https://familyshield.opendns.com/*", "https://family.canadianshield.cira.ca/*", "https://child.joindns4.eu/*"];
+const grants = new Set([...webOrigins, ...resolverOrigins]);
+const ruleLog = [];
+let dynamicRules = [{id: 1}];
+let sessionRules = [];
+let reloaded = false;
+function updatedRules(rules, {removeRuleIds, addRules = []}) {
+  return [...rules.filter(rule => !removeRuleIds.includes(rule.id)), ...addRules];
+}
 globalThis.chrome = {
   storage: {local, session},
-  runtime: {id: "test", getURL, onMessage, onInstalled: event()},
+  runtime: {id: "test", getURL, onMessage, onInstalled: event(),
+    getManifest() { return {host_permissions: resolverOrigins}; },
+    reload() { reloaded = true; for (const origin of resolverOrigins) grants.add(origin); }},
   action: {async setBadgeText() {}, async setTitle() {}},
-  permissions: {async contains() { return true; }},
+  permissions: {
+    onRemoved: event(),
+    async contains({origins}) { return origins.every(origin => grants.has(origin)); },
+    async remove({origins}) {
+      ruleLog.push("permissions");
+      for (const origin of origins) grants.delete(origin);
+      this.onRemoved.emit({origins});
+      return true;
+    }
+  },
   declarativeNetRequest: {
-    async getDynamicRules() { return [{id: 1}]; },
-    async updateSessionRules() {}
+    async getDynamicRules() { return dynamicRules; },
+    async getSessionRules() { return sessionRules; },
+    async updateDynamicRules(changes) { ruleLog.push("dynamic"); dynamicRules = updatedRules(dynamicRules, changes); },
+    async updateSessionRules(changes) { ruleLog.push("session"); sessionRules = updatedRules(sessionRules, changes); }
   },
   notifications: {async create() {}},
   webNavigation: {onBeforeNavigate, onCommitted: event()},
@@ -42,37 +67,43 @@ globalThis.chrome = {
 };
 
 const custom = "https://dns.controld.com/abcd1234/browser";
+const replacement = "https://dns.controld.com/next-profile";
 const requests = [];
 let customResult = "allowed";
 let publicResult = "unavailable";
 let cloudflareResult;
 let respondToPublic;
+const providerReplies = new Map();
 globalThis.fetch = async (input, {signal}) => {
   const url = new URL(input);
   requests.push(url.hostname);
   const isCustom = url.hostname === "dns.controld.com";
   const isCloudflare = url.hostname === "family.cloudflare-dns.com";
-  let result = isCustom ? customResult : (isCloudflare ? cloudflareResult ?? publicResult : publicResult);
+  const query = Buffer.from(url.searchParams.get("dns"), "base64url");
+  const question = query.subarray(12, query.length - 11);
+  const recordType = question.readUInt16BE(question.length - 4);
+  const providerReply = providerReplies.get(url.hostname)?.[recordType];
+  let result = providerReply ?? (isCustom ? (url.pathname === "/next-profile" ? "blocked" : customResult) :
+    (isCloudflare ? cloudflareResult ?? publicResult : publicResult));
   if (result === "unavailable") throw new TypeError("Failed to fetch");
   if (result === "timeout") await new Promise((resolve, reject) => {
     signal.addEventListener("abort", () => reject(signal.reason), {once: true});
   });
   if (result === "pending") result = await new Promise(resolve => { respondToPublic = resolve; });
 
-  const query = Buffer.from(url.searchParams.get("dns"), "base64url");
-  const question = query.subarray(12, query.length - 11);
-  const noAddress = result === "no-address";
-  const header = Buffer.from([0, 0, 0x81, 0x80, 0, 1, 0, noAddress ? 0 : 1, 0, 0, 0, 0]);
-  const address = result === "blocked" ? [0, 0, 0, 0] : [192, 0, 2, 1];
-  const answer = Buffer.from([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, ...address]);
+  const nxdomain = result === "nxdomain";
+  const noAddress = result === "no-address" || nxdomain;
+  const header = Buffer.from([0, 0, 0x81, nxdomain ? 0x83 : 0x80, 0, 1, 0, noAddress ? 0 : 1, 0, 0, 0, 0]);
+  const address = Array.isArray(result) ? result : result === "blocked" ? [0, 0, 0, 0] : [192, 0, 2, 1];
+  const answer = Buffer.from([0xc0, 12, 0, recordType, 0, 1, 0, 0, 0, 60, 0, address.length, ...address]);
   const packet = Buffer.concat(noAddress ? [header, question] : [header, question, answer]);
   return new Response(packet, {headers: {"content-type": "application/dns-message"}});
 };
 
 await import("../background.js");
 
-function send(type, values = {}, url = getURL("settings.html")) {
-  const sender = {url, tab: {id: tab.id, url}, frameId: 0, documentId: "settings"};
+function send(type, values = {}, url = getURL("settings.html"), documentId = "settings") {
+  const sender = {url, tab: {id: tab.id, url}, frameId: 0, documentId};
   return new Promise(resolve => {
     assert.equal(onMessage.emit({type, ...values}, sender, resolve), true);
   });
@@ -202,4 +233,327 @@ test("partial approvals are revisited on recovery or expiry, and Retry uses all 
   assert.deepEqual(await send("retry", {}, tab.url), {});
   assert.equal(tab.url, "https://retry.example.org/");
   assert.equal(new Set(requests).size, 5);
+});
+
+test("Retry rechecks a changed Control D profile before reopening the tab", async () => {
+  await local.set({settings: {endpoint: custom}, exceptions: {}});
+  customResult = "unavailable";
+  publicResult = "unavailable";
+  cloudflareResult = undefined;
+  const target = "https://switch-profile.example.org/";
+  assert.equal((await navigate(target)).state, "unavailable");
+  const originalNotice = tab.url;
+
+  customResult = "allowed";
+  cloudflareResult = "pending";
+  respondToPublic = undefined;
+  const retry = send("retry", {}, originalNotice);
+  await setImmediate();
+  assert.equal(typeof respondToPublic, "function");
+  await local.set({settings: {endpoint: replacement}});
+  cloudflareResult = undefined;
+  respondToPublic("allowed");
+
+  assert.deepEqual(await retry, {});
+  assert.match(tab.url, /blocked\.html#/);
+  assert.notEqual(tab.url, originalNotice);
+  const {"verdict:1": verdict} = await session.get("verdict:1");
+  assert.equal(verdict.state, "blocked");
+  assert.equal(verdict.provider, "Custom Control D");
+});
+
+test("Retry respects a site exception added while DNS checks are pending", async () => {
+  await local.set({settings: {endpoint: custom}, exceptions: {}});
+  customResult = "unavailable";
+  publicResult = "unavailable";
+  cloudflareResult = undefined;
+  const hostname = "new-exception.example.org";
+  const target = `https://${hostname}/`;
+  assert.equal((await navigate(target)).state, "unavailable");
+
+  customResult = "allowed";
+  cloudflareResult = "pending";
+  respondToPublic = undefined;
+  const retry = send("retry", {}, tab.url);
+  await setImmediate();
+  assert.equal(typeof respondToPublic, "function");
+  assert.deepEqual(await send("save-exception", {hostname}), {});
+  cloudflareResult = undefined;
+  respondToPublic("blocked");
+
+  assert.deepEqual(await retry, {});
+  assert.equal(tab.url, target);
+  const {"verdict:1": verdict} = await session.get("verdict:1");
+  assert.equal(verdict.state, "exception");
+});
+
+test("an internal check error pauses the site and Retry can recover", async t => {
+  await local.set({settings: {endpoint: custom}, exceptions: {}});
+  customResult = "allowed";
+  publicResult = "unavailable";
+  cloudflareResult = undefined;
+  const get = local.get;
+  let failNextPolicyRead = true;
+  t.mock.method(local, "get", async keys => {
+    if (failNextPolicyRead && Array.isArray(keys) && keys.includes("exceptions")) {
+      failNextPolicyRead = false;
+      throw new Error("Settings storage unavailable");
+    }
+    return get(keys);
+  });
+
+  const target = "https://check-error.example.org/";
+  assert.equal((await navigate(target)).state, "check-error");
+  assert.match(tab.url, /blocked\.html#/);
+  assert.equal((await send("details", {}, tab.url)).result, "check-error");
+  assert.deepEqual(await send("retry", {}, tab.url), {});
+  assert.equal(tab.url, target);
+});
+
+test("upgrade caps saved approvals and live approvals expire in fifteen minutes", async t => {
+  const quarterHour = 15 * 60_000;
+  const cachedAt = Date.now();
+  let now = cachedAt + quarterHour - 1;
+  t.mock.method(Date, "now", () => now);
+  const longApproval = {result: "allowed", checkedAt: cachedAt, until: cachedAt + 3 * 60 * 60_000};
+  await session.set({allowedSiteDecisions: [
+    ["saved-approval", longApproval],
+    ["missing-time", {result: "allowed", until: longApproval.until}],
+    ["saved-block", {result: "blocked", until: cachedAt + 24 * 60 * 60_000}]
+  ]});
+  const {checkSite} = await import("../allowed-cache.js?upgrade");
+  const allowed = async () => ({result: "allowed", allCached: false});
+  const saved = await checkSite("saved-approval", false, allowed);
+  assert.equal(saved.allCached, true);
+  assert.equal(saved.until, cachedAt + quarterHour);
+  assert.equal((await checkSite("missing-time", false, allowed)).allCached, false);
+  assert.equal((await checkSite("saved-block", false, allowed)).result, "blocked");
+  now++;
+  assert.equal((await checkSite("saved-approval", false, allowed)).allCached, false);
+
+  await local.set({settings: {endpoint: custom}, exceptions: {}});
+  customResult = "allowed";
+  publicResult = "allowed";
+  cloudflareResult = undefined;
+  const freshUrl = "https://fresh-approval.example.net/";
+  const fresh = await navigate(freshUrl);
+  assert.equal(fresh.until, now + quarterHour);
+  now += quarterHour;
+  cloudflareResult = "blocked";
+  assert.equal((await navigate(freshUrl)).state, "blocked");
+});
+
+test("first-visit turns off, releases only broad access and can be re-enabled", async t => {
+  dynamicRules = [{id: 1}];
+  sessionRules = [{id: 2}];
+  for (const origin of webOrigins) grants.add(origin);
+  ruleLog.length = 0;
+  assert.deepEqual(await send("set-first-visit", {enabled: false}), {enabled: false, websiteAccess: false});
+  assert.deepEqual(ruleLog, ["dynamic", "session", "permissions"]);
+  assert.deepEqual([...grants], resolverOrigins);
+  assert.match((await send("set-first-visit", {enabled: true})).error, /Allow website access/);
+  for (const origin of webOrigins) grants.add(origin);
+  assert.deepEqual(await send("set-first-visit", {enabled: true}), {enabled: true, websiteAccess: true});
+
+  const remove = chrome.permissions.remove;
+  t.mock.method(chrome.permissions, "remove", async () => false);
+  assert.match((await send("set-first-visit", {enabled: false})).error, /couldn’t be released/);
+  assert.deepEqual(await send("first-visit-status"), {enabled: false, websiteAccess: true});
+  t.mock.restoreAll();
+  assert.equal(chrome.permissions.remove, remove);
+  assert.deepEqual(await send("set-first-visit", {enabled: false}), {enabled: false, websiteAccess: false});
+});
+
+test("upgrade removes leftover access for an off gate and a pending resume cannot recreate a rule", async () => {
+  dynamicRules = [];
+  sessionRules = [{id: 2}];
+  grants.add(webOrigins[1]);
+  chrome.runtime.onInstalled.emit({reason: "update"});
+  await setImmediate();
+  assert.deepEqual([...grants], resolverOrigins);
+  assert.deepEqual(sessionRules, []);
+
+  for (const origin of webOrigins) grants.add(origin);
+  await send("set-first-visit", {enabled: true});
+  const {permitResume} = await import("../first-visit.js");
+  const turnOff = send("set-first-visit", {enabled: false});
+  await turnOff;
+  await assert.rejects(permitResume(tab.id, "https://allowed.example.net/"), /protection is off/);
+  assert.deepEqual(sessionRules, []);
+
+  for (const origin of webOrigins) grants.add(origin);
+  await send("set-first-visit", {enabled: true});
+  chrome.runtime.onInstalled.emit({reason: "update"});
+  await setImmediate();
+  assert.deepEqual(await send("first-visit-status"), {enabled: true, websiteAccess: true});
+});
+
+test("turning off first-visit restores resolver grants removed by the browser", async t => {
+  for (const origin of webOrigins) grants.add(origin);
+  await send("set-first-visit", {enabled: true});
+  t.mock.method(chrome.permissions, "remove", async () => { grants.clear(); return true; });
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  assert.deepEqual(await send("set-first-visit", {enabled: false}), {enabled: false, websiteAccess: false, reloading: true});
+  assert.equal(reloaded, false);
+  t.mock.timers.tick(200);
+  assert.equal(reloaded, true);
+  assert.deepEqual([...grants], resolverOrigins);
+});
+
+test("new and wider exceptions need manual approval after 24 hours", async t => {
+  const day = 24 * 60 * 60_000;
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const hostname = "exception.example.org";
+  const newHostname = "new.example.org";
+  await local.set({settings: {endpoint: custom}, exceptions: {[hostname]: {active: true, includeSubdomains: false}},
+    pendingExceptions: {}, exceptionDelay: {enabled: false}});
+  customResult = "blocked";
+  publicResult = "unavailable";
+  cloudflareResult = undefined;
+  assert.deepEqual(await send("set-exception-delay", {action: "enable"}), {enabled: true});
+
+  const availableAt = now + day;
+  assert.deepEqual(await send("save-exception", {hostname, includeSubdomains: true}), {availableAt});
+  assert.deepEqual(await send("save-exception", {hostname: newHostname}), {availableAt});
+  assert.match((await send("activate-exception", {hostname})).error, /not ready/);
+  assert.equal((await navigate(`https://${hostname}/`)).state, "exception");
+  assert.equal((await navigate(`https://child.${hostname}/`)).state, "blocked");
+  assert.equal((await navigate(`https://${newHostname}/`)).state, "blocked");
+
+  const {exceptionSettings} = await import("../exceptions.js?restarted");
+  assert.equal((await exceptionSettings()).pendingExceptions[hostname].availableAt, availableAt);
+  now = availableAt;
+  assert.equal((await navigate(`https://child.${hostname}/`)).state, "blocked");
+  assert.deepEqual(await send("activate-exception", {hostname}, getURL("settings.html"), "second-settings-tab"), {});
+  assert.equal((await navigate(`https://child.${hostname}/`)).state, "exception");
+  assert.deepEqual(await send("save-exception", {hostname, includeSubdomains: false}), {});
+  assert.equal((await navigate(`https://child.${hostname}/`)).state, "blocked");
+  assert.deepEqual(await send("remove-exception", {hostname}), {});
+  assert.equal((await navigate(`https://${hostname}/`)).state, "blocked");
+  assert.deepEqual(await send("cancel-exception", {hostname: newHostname}), {});
+  assert.match((await send("activate-exception", {hostname: newHostname})).error, /not ready/);
+});
+
+test("turning off the delay takes 24 hours and settings lock covers exception changes", async t => {
+  const day = 24 * 60 * 60_000;
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  await local.set({exceptions: {}, pendingExceptions: {}, exceptionDelay: {enabled: true}});
+  const hostname = "pending.example.net";
+  const deadline = now + day;
+  assert.deepEqual(await send("set-exception-delay", {action: "request-disable"}), {enabled: true, disableAvailableAt: deadline});
+  assert.deepEqual(await send("set-exception-delay", {action: "cancel-disable"}), {enabled: true});
+  await send("set-exception-delay", {action: "request-disable"});
+  now = deadline - 1;
+  const exceptionDeadline = now + day;
+  assert.deepEqual(await send("save-exception", {hostname}), {availableAt: exceptionDeadline});
+  assert.match((await send("set-exception-delay", {action: "confirm-disable"})).error, /in progress/);
+
+  await local.set({settingsLock: {}});
+  now = deadline;
+  assert.match((await send("set-exception-delay", {action: "confirm-disable"})).error, /Unlock/);
+  assert.match((await send("activate-exception", {hostname})).error, /Unlock/);
+  await local.remove("settingsLock");
+  assert.deepEqual(await send("set-exception-delay", {action: "confirm-disable"}), {enabled: false});
+  assert.deepEqual(await send("save-exception", {hostname}), {availableAt: exceptionDeadline});
+  assert.match((await send("activate-exception", {hostname})).error, /not ready/);
+  assert.deepEqual(await send("save-exception", {hostname: "immediate.example.net"}), {});
+  now = exceptionDeadline;
+  assert.deepEqual(await send("activate-exception", {hostname}), {});
+});
+
+test("the three required public filters stay enabled and a fourth is required", async () => {
+  await local.set({settings: {endpoint: custom}, exceptions: {}});
+  customResult = "allowed";
+  publicResult = "unavailable";
+  cloudflareResult = undefined;
+  const required = ["freedns.controld.com", "doh.cleanbrowsing.org", "family.cloudflare-dns.com"];
+  assert.match((await send("set-dns-filters", {selection: []})).error, /at least one/);
+  assert.match((await send("set-dns-filters", {selection: ["cloudflare"]})).error, /available additional/);
+  assert.match((await send("set-dns-filters", {selection: ["https://example.com/dns-query"]})).error, /available additional/);
+  await local.set({settingsLock: {}});
+  assert.match((await send("set-dns-filters", {selection: ["cira"]})).error, /Unlock/);
+  await local.remove("settingsLock");
+
+  assert.deepEqual(await send("set-dns-filters", {selection: ["cira"]}), {selection: ["cira"]});
+  requests.length = 0;
+  const result = await check("selected.example.org");
+  assert.equal(result.result, "allowed");
+  assert.equal(result.provider, "Custom Control D");
+  assert.equal(result.unavailable.length, 4);
+  assert.deepEqual(new Set(requests), new Set(["dns.controld.com", ...required, "family.canadianshield.cira.ca"]));
+
+  await local.set({extraDnsFilters: ["unknown"]});
+  requests.length = 0;
+  assert.equal((await check("saved-selection.example.org")).result, "allowed");
+  assert.deepEqual(new Set(requests), new Set(["dns.controld.com", ...required, "family.adguard-dns.com"]));
+});
+
+test("provider-specific block replies stop the visit even when Control D allows it", async () => {
+  await local.set({settings: {endpoint: custom}, exceptions: {}});
+  customResult = "allowed";
+  publicResult = "allowed";
+  cloudflareResult = undefined;
+  assert.deepEqual(await send("set-dns-filters", {selection: ["dns4eu", "familyshield", "cira"]}),
+    {selection: ["familyshield", "cira", "dns4eu"]});
+  const fixtures = [
+    ["familyshield.opendns.com", "Cisco OpenDNS FamilyShield", {1: [146, 112, 61, 106]}],
+    ["familyshield.opendns.com", "Cisco OpenDNS FamilyShield", {1: "no-address", 28: [...Array(10).fill(0), 255, 255, 146, 112, 61, 106]}],
+    ["family.canadianshield.cira.ca", "CIRA Canadian Shield Family", {1: [75, 2, 78, 236]}],
+    ["child.joindns4.eu", "DNS4EU Child Protection", {1: [51, 15, 69, 11]}],
+    ["child.joindns4.eu", "DNS4EU Child Protection",
+      {1: "no-address", 28: [32, 1, 11, 200, 22, 64, 63, 253, 220, 0, 0, 255, 254, 74, 62, 201]}]
+  ];
+  try {
+    for (const [host, provider, reply] of fixtures) {
+      providerReplies.set(host, reply);
+      const result = await check("provider-block.example.org");
+      assert.equal(result.result, "blocked");
+      assert.equal(result.provider, provider);
+      providerReplies.delete(host);
+    }
+    providerReplies.set("family.canadianshield.cira.ca", {1: "nxdomain"});
+    assert.equal((await check("missing-name.example.org")).result, "nxdomain");
+    providerReplies.clear();
+    providerReplies.set("dns.controld.com", {1: [146, 112, 61, 106]});
+    const result = await check("scoped-marker.example.org");
+    assert.equal(result.result, "allowed");
+    assert.equal(Object.keys(result.answers).length, 7);
+  } finally {
+    providerReplies.clear();
+  }
+});
+
+test("a provider change replaces cached decisions and is honored during pending navigation", async () => {
+  await local.set({settings: {endpoint: custom}, exceptions: {}});
+  customResult = "allowed";
+  publicResult = "allowed";
+  cloudflareResult = undefined;
+  await send("set-dns-filters", {selection: ["adguard"]});
+  const target = "https://new-filter-cache.example.org/";
+  assert.equal((await navigate(target)).state, "ok");
+  assert.equal((await navigate(target)).allCached, true);
+
+  try {
+    providerReplies.set("family.canadianshield.cira.ca", {1: "blocked"});
+    await send("set-dns-filters", {selection: ["cira"]});
+    const verdict = await navigate(target);
+    assert.equal(verdict.state, "blocked");
+    assert.equal(verdict.provider, "CIRA Canadian Shield Family");
+
+    await send("set-dns-filters", {selection: ["adguard"]});
+    cloudflareResult = "pending";
+    respondToPublic = undefined;
+    const pending = navigate("https://pending-filter-change.example.org/");
+    await setImmediate();
+    assert.equal(typeof respondToPublic, "function");
+    await send("set-dns-filters", {selection: ["cira"]});
+    cloudflareResult = undefined;
+    respondToPublic("allowed");
+    assert.equal((await pending).provider, "CIRA Canadian Shield Family");
+  } finally {
+    providerReplies.clear();
+    cloudflareResult = undefined;
+  }
 });

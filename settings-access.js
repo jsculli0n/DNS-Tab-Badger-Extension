@@ -13,6 +13,7 @@ async function render() {
   if (!unlocked && shown) { location.reload(); return; }
   id("gate").hidden = unlocked;
   id("full-page").hidden = !unlocked;
+  id("lock-state").textContent = enabled ? "Password set" : "Off";
   id("enable-lock").hidden = enabled;
   id("lock-actions").hidden = !enabled;
   if (unlocked) { shown = true; await import("./settings.js"); }

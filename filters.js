@@ -1,19 +1,14 @@
 import {checkSite, providerResponded} from "./allowed-cache.js";
 import {lookup, shouldBlock} from "./dns.js";
+import {extraFilters, publicFilters} from "./providers.js";
 
 const customProvider = "Custom Control D";
-const publicFilters = [
-  ["Control D Family Friendly", "https://freedns.controld.com/family"],
-  ["CleanBrowsing Family", "https://doh.cleanbrowsing.org/doh/family-filter/"],
-  ["Cloudflare Families", "https://family.cloudflare-dns.com/dns-query"],
-  ["AdGuard Family", "https://family.adguard-dns.com/dns-query"]
-];
-
-export function checkFilters(customEndpoint, hostname, {fresh = true} = {}) {
-  const filters = customEndpoint
-    ? [[customProvider, customEndpoint], ...publicFilters]
-    : publicFilters;
-  return checkSite(JSON.stringify([customEndpoint || "", hostname]), fresh, () => queryProviders(filters, customEndpoint, hostname));
+export function checkFilters(customEndpoint, hostname, {fresh = true, selection} = {}) {
+  const extras = extraFilters(selection);
+  const filters = publicFilters.filter(({id, required}) => required || extras.includes(id));
+  if (customEndpoint) filters.unshift({name: customProvider, endpoint: customEndpoint});
+  const key = JSON.stringify([customEndpoint || "", hostname, extras]);
+  return checkSite(key, fresh, () => queryProviders(filters, customEndpoint, hostname));
 }
 
 function queryProviders(filters, customEndpoint, hostname) {
@@ -21,10 +16,10 @@ function queryProviders(filters, customEndpoint, hostname) {
   return new Promise(resolve => {
     let remaining = filters.length;
     const unavailable = [];
-    const answers = Object.fromEntries(filters.map(([name]) => [name, "pending"]));
+    const answers = Object.fromEntries(filters.map(({name}) => [name, "pending"]));
     let ambiguous;
-    for (const [provider, endpoint] of filters) {
-      lookup(endpoint, hostname).catch(() => "unavailable").then(result => {
+    for (const {name: provider, endpoint, blockAddresses} of filters) {
+      lookup(endpoint, hostname, blockAddresses).catch(() => "unavailable").then(result => {
         answers[provider] = result;
         if (result === "unavailable") unavailable.push(provider);
         else providerResponded(provider);
