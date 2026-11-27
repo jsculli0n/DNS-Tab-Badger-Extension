@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" class="full-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Site stopped · DNS Tab Badger</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="blocked.js"></script>
+</head>
+<body class="notice">
+  <main>
+    <header>
+      <img src="icon.png" alt="" width="36" height="36">
+      <h1>Site stopped</h1>
+    </header>
+    <p id="encouragement" hidden></p>
+    <p id="block-reason"></p>
+    <button type="button" id="new-tab">Leave this site</button>
+    <details id="details"><summary>Show details</summary><p id="blocked-site"></p></details>
+    <button type="button" id="retry" hidden>Retry</button>
+    <p id="retry-status" role="status"></p>
+  </main>
+</body>
+</html>

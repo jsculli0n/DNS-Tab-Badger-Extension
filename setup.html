@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" class="full-page">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Setup · DNS Tab Badger</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="setup.js"></script>
+</head>
+<body class="setup">
+  <main>
+    <header><img src="icon.png" alt="" width="36" height="36"><h1>DNS Tab Badger</h1></header>
+    <div class="pane">
+      <p id="progress"></p>
+      <section hidden>
+        <h2 tabindex="-1">Filtering is already on</h2>
+        <p>Four family DNS providers check the hostnames you visit. Any one can stop a site. A previously checked hostname can use a saved result.</p>
+        <p>You can finish setup using just the public filters. If you have a Control D subscription, you can also connect your own rules.</p>
+        <button data-step="1">Continue</button>
+      </section>
+      <section hidden>
+        <h2 tabindex="-1">Add your own rules?</h2>
+        <p id="profile-info"></p>
+        <button id="continue-profile" data-step="2">Continue</button>
+        <p>To add or change your personal connection, open <a href="settings.html" target="_blank" rel="noopener">Settings</a> and choose <strong>Your Control D connection</strong>.</p>
+
+        <div class="actions"><button data-step="0">Back</button></div>
+      </section>
+      <section hidden>
+        <h2 tabindex="-1">Your filters are ready</h2>
+        <p id="setup-summary"></p>
+        <p>If your Wi-Fi blocks a public filter, the others can still check. If no filter can verify a site, you’ll see a retry notice.</p>
+        <p>You can <a href="blocked.html#preview" target="_blank" rel="noopener">preview the notice</a> without visiting a blocked site.</p>
+        <p>For a trusted site, open <strong>Settings → Exceptions</strong>. You can allow one hostname or include its subdomains. Exceptions apply immediately after confirmation.</p>
+        <div class="actions"><button data-step="1">Back</button><button id="finish">Finish and open settings</button></div>
+      </section>
+      <p role="status" id="setup-status"></p>
+    </div>
+  </main>
+</body>
+</html>

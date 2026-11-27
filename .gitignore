@@ -1,0 +1,12 @@
+# Local credentials and editor settings
+.env
+.env.*
+*.key
+*.pem
+.vscode/
+
+# Local logs, archives and operating system files
+*.log
+/*.zip
+.DS_Store
+Thumbs.db

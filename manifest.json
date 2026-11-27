@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "DNS Tab Badger",
+  "version": "1.6",
+  "description": "Check sites with family DNS filters and an optional personal Control D profile.",
+  "permissions": [
+    "storage",
+    "webNavigation",
+    "notifications",
+    "tabs",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "https://dns.controld.com/*",
+    "https://freedns.controld.com/*",
+    "https://doh.cleanbrowsing.org/*",
+    "https://family.cloudflare-dns.com/*",
+    "https://family.adguard-dns.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "DNS Tab Badger",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png"
+    }
+  },
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon.png"
+  },
+  "options_ui": {
+    "page": "settings.html",
+    "open_in_tab": true
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "checking.html"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ]
+}
