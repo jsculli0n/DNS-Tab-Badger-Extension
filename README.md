@@ -46,7 +46,7 @@ To change profiles, choose **Request a switch**. The current profile stays activ
 
 Fresh checks ask the enabled public filters and your personal Control D profile, if connected, in parallel. **A confirmed block from any enabled provider stops the visit**, even when another provider allows it.
 
-Public filters that fail or time out appear as unavailable. Your connected Control D profile must allow the site and can verify it when all public filters are unreachable. If you use only public filters, at least one must allow the site. Unverified checks and plain DNS `NXDOMAIN` or `REFUSED` replies show a retry notice. To see the replies for the current tab, open **How was this decided?** in the toolbar popup.
+Public filters that fail or time out appear as unavailable. Your connected Control D profile must allow the site and can verify it when all public filters are unreachable. If you use only public filters, at least one must allow the site. Unverified checks and plain DNS `NXDOMAIN` or `REFUSED` replies show a retry notice. Open **How was this decided?** in the toolbar popup to see the replies for the current tab. For a fresh lookup with a per-provider breakdown, use **Help & checks → Check a site**.
 
 ### First-visit protection and coverage
 

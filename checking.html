@@ -1,5 +1,30 @@
-<!doctype html><html lang="en" class="full-page">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Checking site · DNS Tab Badger</title><link rel="stylesheet" href="popup.css"><script type="module" src="checking.js"></script></head>
-<body class="notice"><main><header><img src="icon.png" alt="" width="36" height="36"><h1>Checking this site</h1></header>
-<p role="status" id="message">Waiting for a filter decision…</p><button type="button" id="again" hidden>Retry check</button>
-<button type="button" id="leave">Leave this site</button></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checking site · DNS Tab Badger</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="checking.js"></script>
+</head>
+<body>
+  <main class="single-page">
+    <header class="brand">
+      <img src="icon-48.png" alt="" width="38" height="38">
+      <p>DNS Tab Badger</p>
+    </header>
+    <article class="card site-notice" id="checking-card" data-state="checking" aria-labelledby="checking-title">
+      <span class="notice-icon" aria-hidden="true"><span class="status-symbol"></span></span>
+      <div class="notice-copy" role="status">
+        <h1 id="checking-title">Checking this site</h1>
+        <p id="message">Waiting for a filter decision…</p>
+      </div>
+      <div class="actions">
+        <button class="button-primary" type="button" id="again" hidden>Retry check</button>
+        <button type="button" id="leave">Leave this site</button>
+      </div>
+      <p id="leave-status" class="feedback" role="status"></p>
+    </article>
+  </main>
+</body>
+</html>

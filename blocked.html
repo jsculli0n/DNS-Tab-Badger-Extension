@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="full-page">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,21 +7,30 @@
   <link rel="stylesheet" href="popup.css">
   <script type="module" src="blocked.js"></script>
 </head>
-<body class="notice">
-  <main>
-    <header>
-      <img src="icon.png" alt="" width="36" height="36">
-      <h1>Site stopped</h1>
+<body>
+  <main class="single-page">
+    <header class="brand">
+      <img src="icon-48.png" alt="" width="38" height="38">
+      <p>DNS Tab Badger</p>
     </header>
-    <p id="encouragement" hidden>You can take a moment and leave this site.</p>
-    <p id="block-reason"></p>
-    <div class="actions">
-      <button type="button" id="new-tab">Leave this site</button>
-      <button type="button" id="close-tab" hidden>Close tab</button>
-    </div>
-    <details id="details"><summary>Show details</summary><p id="blocked-site"></p></details>
-    <button type="button" id="retry" hidden>Retry</button>
-    <p id="retry-status" role="status"></p>
+    <article id="notice-card" class="card site-notice" data-state="ready" aria-labelledby="notice-title">
+      <span class="notice-icon" aria-hidden="true"><span class="status-symbol"></span></span>
+      <div class="notice-copy" role="status">
+        <h1 id="notice-title">Site stopped</h1>
+        <p id="encouragement" hidden>You can take a moment and leave this site.</p>
+        <p id="block-reason">Opening the notice…</p>
+      </div>
+      <div class="actions">
+        <button class="button-primary" type="button" id="new-tab">Leave this site</button>
+        <button type="button" id="close-tab" hidden>Close tab</button>
+        <button type="button" id="retry" hidden>Retry check</button>
+      </div>
+      <details class="disclosure" id="details" hidden>
+        <summary>Show details</summary>
+        <p class="disclosure-body" id="blocked-site"></p>
+      </details>
+      <p id="retry-status" class="feedback" role="status"></p>
+    </article>
   </main>
 </body>
 </html>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="full-page">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,36 +7,50 @@
   <link rel="stylesheet" href="popup.css">
   <script type="module" src="setup.js"></script>
 </head>
-<body class="setup">
-  <main>
-    <header><img src="icon.png" alt="" width="36" height="36"><h1>DNS Tab Badger</h1></header>
-    <div class="pane">
-      <p id="progress"></p>
-      <section hidden>
-        <h2 tabindex="-1">Filtering is already on</h2>
-        <p>At least four family DNS providers check the sites you visit for categories including adult content. A block from any enabled filter stops the visit.</p>
-        <p>You can finish setup using just the public filters. If you have a Control D subscription, you can also connect your own rules.</p>
-        <p>Choose additional providers under <strong>Protection > Your DNS filters</strong>.</p>
-        <p><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
-        <button data-step="1">Continue</button>
+<body>
+  <main class="single-page">
+    <header class="brand">
+      <img src="icon-48.png" alt="" width="38" height="38">
+      <h1>DNS Tab Badger setup</h1>
+    </header>
+    <div class="card setup-card">
+      <ol class="setup-steps" id="progress" aria-label="Setup steps">
+        <li aria-current="step">DNS filters</li>
+        <li>Control D</li>
+        <li>Protection</li>
+      </ol>
+      <section aria-labelledby="setup-filters-heading" hidden>
+        <h2 id="setup-filters-heading" tabindex="-1">Family filters are on</h2>
+        <p>At least four public DNS filters check the sites you visit, including for adult content. A confirmed block from any enabled filter stops the visit.</p>
+        <p>You can choose additional providers under <strong>Protection → Your DNS filters</strong>.</p>
+        <div class="actions setup-actions">
+          <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+          <button class="button-primary" type="button" data-step="1">Continue</button>
+        </div>
       </section>
-      <section hidden>
-        <h2 tabindex="-1">Add your own rules?</h2>
+      <section aria-labelledby="setup-profile-heading" hidden>
+        <h2 id="setup-profile-heading" tabindex="-1">Personal Control D profile</h2>
         <p id="profile-info"></p>
-        <button id="continue-profile" data-step="2">Continue</button>
-        <p>If public filters are often unreachable on your network, enable Adult Content in your Control D profile and connect it under <strong>Your Control D connection</strong>. <a href="settings.html" target="_blank" rel="noopener">Open settings</a></p>
-
-        <div class="actions"><button data-step="0">Back</button></div>
+        <p class="inset">If the public filters are often unreachable, enable Adult Content in your profile and connect it under <strong>Your Control D connection</strong>. <a href="settings.html" target="_blank" rel="noopener">Open settings</a></p>
+        <div class="actions setup-actions">
+          <button type="button" data-step="0">Back</button>
+          <button class="button-primary" type="button" data-step="2">Continue</button>
+        </div>
       </section>
-      <section hidden>
-        <h2 tabindex="-1">Set up protection</h2>
+      <section aria-labelledby="setup-protection-heading" hidden>
+        <h2 id="setup-protection-heading" tabindex="-1">Set up protection</h2>
         <p id="setup-summary"></p>
-        <p>The <strong>Protection checklist</strong> shows whether First-visit protection, Settings lock and your Control D connection are set up.</p>
-        <p>Use <strong>Settings lock</strong> to protect changes. If you’re avoiding adult sites yourself, someone you trust can keep the password. For a family browser, a parent or caregiver can keep it.</p>
-        <p>You can <a href="blocked.html#preview" target="_blank" rel="noopener">preview the notice</a> without visiting a blocked site.</p>
-        <div class="actions"><button data-step="1">Back</button><button id="finish">Open protection checklist</button></div>
+        <ul class="setup-options">
+          <li><strong>First-visit protection</strong> checks ordinary links before the site loads.</li>
+          <li><strong>Settings lock</strong> lets you ask someone you trust to manage changes.</li>
+        </ul>
+        <p><a href="blocked.html#preview" target="_blank" rel="noopener">Preview the block notice</a></p>
+        <div class="actions setup-actions">
+          <button type="button" data-step="1">Back</button>
+          <button class="button-primary" type="button" id="finish">Open protection checklist</button>
+        </div>
       </section>
-      <p role="status" id="setup-status"></p>
+      <p role="status" id="setup-status" class="feedback">Opening setup…</p>
     </div>
   </main>
 </body>

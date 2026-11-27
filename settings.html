@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="full-page">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,176 +7,326 @@
   <link rel="stylesheet" href="popup.css">
   <script type="module" src="settings-access.js"></script>
 </head>
-<body class="dashboard">
-  <section id="gate" class="access-box" hidden>
-    <h1>Settings are locked</h1><p>Enter the settings password to change protection in this tab.</p>
-    <form id="unlock"><label for="password">Settings password</label><input type="password" id="password" autocomplete="current-password" required><button>Unlock this tab</button></form>
-  </section>
-  <p role="status" id="access-status"></p>
-  <main id="full-page" hidden>
-    <header>
-      <img src="icon.png" alt="" width="36" height="36">
-      <h1>DNS Tab Badger settings</h1>
+<body>
+  <main id="access-page" class="single-page access-page">
+    <header class="brand">
+      <img src="icon-48.png" alt="" width="38" height="38">
+      <p>DNS Tab Badger</p>
     </header>
-    <nav role="tablist" aria-label="Extension sections">
-      <button id="tab-overview" role="tab" aria-controls="overview" aria-selected="true" tabindex="0" data-view="overview" aria-current="page">Protection</button>
-      <button id="tab-exceptions" role="tab" aria-controls="exceptions" aria-selected="false" tabindex="-1" data-view="exceptions">Exceptions</button>
-      <button id="tab-diagnostics" role="tab" aria-controls="diagnostics" aria-selected="false" tabindex="-1" data-view="diagnostics">Help &amp; checks</button>
-      <button id="tab-about" role="tab" aria-controls="about" aria-selected="false" tabindex="-1" data-view="about">About</button>
-    </nav>
-    <section role="tabpanel" aria-labelledby="tab-overview" id="overview" class="pane">
-      <div id="health-card" data-state="ready">
-        <span class="indicator" aria-hidden="true"></span>
-        <div><small>Latest site check across tabs</small><h2 id="health" role="status">Waiting for a check</h2><p id="health-time"></p></div>
-      </div>
-      <h2>Protection checklist</h2>
-      <p>If you’re avoiding adult sites or setting up a family browser, turn on first-visit protection and choose who can change the settings.</p>
-      <ul class="protection-checklist">
-        <li><button type="button" data-setting-panel="first-visit-settings">First-visit protection</button><span id="first-visit-state" role="status">Checking…</span></li>
-        <li><button type="button" data-setting-panel="lock-settings">Settings lock</button><span id="lock-state" role="status">Checking…</span></li>
-        <li><button type="button" data-setting-panel="control-d-settings">Control D connection</button><span id="control-d-check" role="status">Checking…</span></li>
-      </ul>
-      <details class="settings-group" id="first-visit-settings"><summary>First-visit protection</summary>
-        <p>Hold ordinary links and address-bar visits on a checking page before their content can load. A site opens when the filters approve it or a saved exception applies.</p>
-        <p>Turning this on requests website access. POST form submissions keep the usual check. Pages restored by the browser or served offline by a site may also open before a check.</p>
-        <button type="button" id="toggle-gate" disabled>Loading…</button>
-        <button type="button" id="release-web-access" hidden>Release website access</button>
-        <p id="gate-status" role="status"></p>
-      </details>
-      <details class="settings-group" id="lock-settings"><summary>Settings lock</summary>
-        <p>A password protects changes to filters, site exceptions and first-visit protection. For your own browsing, you can ask someone you trust to keep it. For family browsing, a parent or caregiver can keep it.</p>
-        <p>Someone with control of the browser can still disable the extension or clear its data.</p>
-        <form id="enable-lock"><label for="new-password">Choose a settings password</label><input id="new-password" type="password" minlength="8" autocomplete="new-password" required>
-        <label for="repeat-password">Confirm password</label><input id="repeat-password" type="password" autocomplete="new-password" required>
-        <p>Use at least 8 characters. Keep a copy somewhere safe. There is no password reset in the extension.</p><button>Save password and lock</button></form>
-        <div id="lock-actions" hidden><p>This tab is unlocked until you reload, leave or lock it.</p><div class="actions"><button id="lock-now">Lock now</button><button id="disable-lock">Remove password</button></div></div>
-      </details>
-      <h2>Your DNS filters</h2>
-      <form id="filter-settings">
-        <p>Control D Family Friendly, Cloudflare Families and CleanBrowsing Family are always on. Choose at least one more public filter. Each enabled filter receives the hostname, and a block from any filter stops the site.</p>
-        <fieldset class="provider-options" id="filter-options" disabled>
-          <legend>Public DNS filters</legend>
-        </fieldset>
-        <p id="filter-selection-status" role="status">Loading filters…</p>
-        <button id="save-filters" type="submit" disabled>Save filters</button>
+    <section id="gate" class="card" aria-labelledby="access-title" hidden>
+      <h1 id="access-title">Settings are locked</h1>
+      <p>Enter the settings password to unlock this tab.</p>
+      <form id="unlock">
+        <label for="password">Settings password</label>
+        <input type="password" id="password" autocomplete="current-password" required>
+        <button class="button-primary">Unlock this tab</button>
       </form>
-      <dl class="filter-list">
-        <div><dt id="custom-name">Custom Control D</dt><dd id="custom-status">Loading…</dd></div>
-      </dl>
-      <p>Your personal Control D profile must also allow the site when you have one connected.</p>
-      <details class="settings-group" id="control-d-settings">
-        <summary>Your Control D connection</summary>
-        <p>If public filters are often unreachable on your network, connect your Control D profile and enable Adult Content in that profile. <a href="https://docs.controld.com/docs/filters" target="_blank" rel="noopener noreferrer">Control D filter guide</a></p>
-    <p id="profile-status" aria-live="polite">Loading profile…</p>
-    <div id="profile-actions" class="actions" hidden>
-      <button type="button" id="verify">Check connection</button>
-      <button type="button" id="change">Request a switch</button>
-    </div>
-    <section id="pending" hidden>
-      <p id="pending-status"></p>
-      <div class="actions">
-        <button type="button" id="activate" disabled>Switch profile</button>
-        <button type="button" id="cancel">Cancel request</button>
-      </div>
+      <p id="unlock-status" class="feedback" role="status"></p>
+      <p class="card-footer"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
     </section>
-    <form id="settings" hidden>
-      <div id="endpoint-setup">
-        <label for="profile-name">Connection name (optional)</label>
-        <input id="profile-name" maxlength="48" placeholder="e.g. Home">
-        <label for="endpoint">Control D DNS-over-HTTPS URL or resolver ID</label>
-        <input id="endpoint" type="password" autocomplete="off" spellcheck="false"
-               placeholder="https://dns.controld.com/…">
-      </div>
-      <p>The connection check looks up example.com.</p>
-      <div class="actions">
-        <button type="submit" id="save-profile">Connect</button>
-        <button type="button" id="close-form" hidden>Cancel</button>
-      </div>
-    </form>
+    <p id="access-status" class="feedback" role="status">Opening settings…</p>
+  </main>
 
-      </details>
-      <details class="settings-group" id="cache-details">
-        <summary>Saved site checks</summary>
-    <p id="cache-summary"></p>
-    <p>Approvals are saved for up to 15 minutes, or up to one minute when a provider is unavailable. Confirmed blocks are saved for up to 24 hours. Clear saved checks to look up the site again on your next visit.</p>
-    <button type="button" id="clear-allowed">Clear saved checks</button>
-      </details>
-    </section>
-    <section role="tabpanel" aria-labelledby="tab-exceptions" id="exceptions" class="pane" hidden>
-      <h2>Site exceptions</h2>
-      <p>Skip extension checks for a hostname you choose. Your network’s filters still apply.</p>
-      <div class="settings-group exception-delay">
-        <h3>Delay new exceptions</h3>
-        <p>Wait 24 hours before applying a new exception or including more subdomains. Turning off the delay also takes 24 hours.</p>
-        <p id="exception-delay-status" role="status"></p>
-        <div class="actions">
-          <button id="toggle-exception-delay" type="button" disabled>Loading…</button>
-          <button id="cancel-delay-disable" type="button" hidden>Cancel request to turn off</button>
+  <main id="full-page" class="workspace" hidden>
+    <aside class="settings-rail">
+      <header class="brand">
+        <img src="icon-48.png" alt="" width="40" height="40">
+        <div><h1>DNS Tab Badger</h1><p>Settings</p></div>
+      </header>
+      <nav class="settings-tabs" role="tablist" aria-label="Settings sections">
+        <button id="tab-overview" role="tab" aria-controls="overview" aria-selected="true" tabindex="0" data-view="overview">Protection</button>
+        <button id="tab-exceptions" role="tab" aria-controls="exceptions" aria-selected="false" tabindex="-1" data-view="exceptions">Exceptions</button>
+        <button id="tab-diagnostics" role="tab" aria-controls="diagnostics" aria-selected="false" tabindex="-1" data-view="diagnostics">Help &amp; checks</button>
+        <button id="tab-about" role="tab" aria-controls="about" aria-selected="false" tabindex="-1" data-view="about">About</button>
+      </nav>
+    </aside>
+
+    <div class="workspace-content">
+      <section role="tabpanel" aria-labelledby="tab-overview" id="overview" class="view" tabindex="0">
+        <header class="view-heading"><h2>Protection</h2></header>
+        <div id="health-card" class="result-panel health-panel" data-state="ready">
+          <span class="status-symbol" aria-hidden="true"></span>
+          <div>
+            <p class="result-label">Latest site check across tabs</p>
+            <div role="status">
+              <h3 id="health">Waiting for your first site check</h3>
+              <p id="health-time">Open a website to see a result.</p>
+            </div>
+          </div>
         </div>
-      </div>
-      <form id="exception-form">
-        <label for="exception-host">Hostname</label>
-        <input id="exception-host" placeholder="www.example.com" required maxlength="254" spellcheck="false" autocomplete="off">
-        <label for="exception-scope">Sites to include</label>
-        <select id="exception-scope">
-          <option value="exact">This hostname only</option>
-          <option value="subdomains">This hostname and all its subdomains</option>
-        </select>
-        <button>Review exception</button> <button id="cancel-edit" type="button" hidden>Cancel edit</button>
-      </form>
-      <h3>Saved exceptions</h3>
-      <div id="exception-list" class="exception-list"></div>
-      <section id="pending-exceptions" hidden>
-        <h3>Pending exceptions</h3>
-        <div id="pending-exception-list" class="exception-list"></div>
+
+        <section class="card" aria-labelledby="checklist-heading">
+          <h3 id="checklist-heading">Protection checklist</h3>
+          <p>Open each setting to tailor protection for your browser or a family browser.</p>
+
+          <div class="settings-groups">
+            <details class="disclosure" id="first-visit-settings">
+              <summary><span>First-visit protection</span><span class="tag" id="first-visit-state" role="status">Checking…</span></summary>
+              <div class="disclosure-body">
+                <p>Hold ordinary links and address-bar visits on a checking page until the filters approve them or an exception applies.</p>
+                <p>Turning this on requests website access. POST forms, restored pages, and pages served offline can start loading before a check finishes.</p>
+                <div class="actions">
+                  <button class="button-primary" type="button" id="toggle-gate" disabled>Loading…</button>
+                  <button type="button" id="release-web-access" hidden>Release website access</button>
+                </div>
+                <p id="gate-status" class="feedback" role="status"></p>
+              </div>
+            </details>
+
+            <details class="disclosure" id="lock-settings">
+              <summary><span>Settings lock</span><span class="tag" id="lock-state" role="status">Checking…</span></summary>
+              <div class="disclosure-body">
+                <p>Use a password to protect changes. A parent, caregiver, or someone you trust can keep the password. Anyone who controls the browser can still disable the extension or clear its data.</p>
+                <form id="enable-lock" hidden>
+                  <div class="form-grid">
+                    <div>
+                      <label for="new-password">Choose a settings password</label>
+                      <input id="new-password" type="password" minlength="8" autocomplete="new-password" aria-describedby="password-help" required>
+                    </div>
+                    <div>
+                      <label for="repeat-password">Confirm password</label>
+                      <input id="repeat-password" type="password" autocomplete="new-password" required>
+                    </div>
+                  </div>
+                  <p id="password-help" class="form-hint">Use at least 8 characters and keep a copy. The extension can’t reset a forgotten password.</p>
+                  <button class="button-primary">Save password and lock</button>
+                </form>
+                <div id="lock-actions" hidden>
+                  <p>This tab stays unlocked until you close, reload, or lock it.</p>
+                  <div class="actions">
+                    <button class="button-primary" id="lock-now" type="button">Lock now</button>
+                    <button id="disable-lock" type="button">Remove password</button>
+                  </div>
+                </div>
+                <p id="lock-feedback" class="feedback" role="status"></p>
+              </div>
+            </details>
+
+            <details class="disclosure" id="control-d-settings">
+              <summary><span>Your Control D connection</span><span class="tag" id="control-d-check" role="status">Checking…</span></summary>
+              <div class="disclosure-body">
+                <p>If public filters are often unreachable, connect your Control D profile and enable its Adult Content filter. <a href="https://docs.controld.com/docs/filters" target="_blank" rel="noopener noreferrer">Control D filter guide</a></p>
+                <p id="profile-status" class="inset" role="status">Loading profile…</p>
+                <div id="profile-actions" class="actions" hidden>
+                  <button type="button" id="verify">Check connection</button>
+                  <button type="button" id="change">Request a switch</button>
+                </div>
+                <div id="pending" class="inset" hidden>
+                  <h4>Pending profile switch</h4>
+                  <p id="pending-status"></p>
+                  <div class="actions">
+                    <button class="button-primary" type="button" id="activate" disabled>Switch profile</button>
+                    <button type="button" id="cancel">Cancel request</button>
+                  </div>
+                </div>
+                <form id="settings" hidden>
+                  <div class="form-grid">
+                    <div>
+                      <label for="profile-name">Connection name <span class="optional">(optional)</span></label>
+                      <input id="profile-name" maxlength="48" placeholder="Home">
+                    </div>
+                    <div>
+                      <label for="endpoint">Control D DoH URL or resolver ID</label>
+                      <input id="endpoint" type="password" autocomplete="off" spellcheck="false"
+                             placeholder="https://dns.controld.com/…" aria-describedby="connection-help" required>
+                    </div>
+                  </div>
+                  <p id="connection-help" class="form-hint">The connection check looks up example.com.</p>
+                  <div class="actions">
+                    <button class="button-primary" type="submit" id="save-profile">Connect</button>
+                    <button type="button" id="close-form" hidden>Cancel</button>
+                  </div>
+                </form>
+                <p id="profile-feedback" class="feedback" role="status"></p>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="filters-heading">
+          <h3 id="filters-heading">Your DNS filters</h3>
+          <p>Keep at least four public filters enabled. Each enabled filter receives the hostname. A confirmed block from any filter stops the site.</p>
+          <form id="filter-settings">
+            <fieldset class="provider-options" id="filter-options" disabled>
+              <legend class="sr-only">Public DNS filters</legend>
+              <div class="provider-grid">
+                <div>
+                  <h4>Always on</h4>
+                  <div class="provider-rows" id="required-filters"></div>
+                </div>
+                <div>
+                  <h4>Choose at least one</h4>
+                  <div class="provider-rows" id="additional-filters"></div>
+                </div>
+              </div>
+            </fieldset>
+            <div class="actions filter-actions">
+              <p id="filter-selection-status" role="status">Loading filters…</p>
+              <button class="button-primary" id="save-filters" type="submit" disabled>Save filters</button>
+            </div>
+            <p id="filter-feedback" class="feedback" role="status"></p>
+          </form>
+          <div class="card-footer">
+            <dl class="answer-list">
+              <div><dt id="custom-name">Custom Control D</dt><dd class="tag" id="custom-status">Loading…</dd></div>
+            </dl>
+            <p class="form-hint">When connected, your personal Control D profile must also allow the site.</p>
+          </div>
+        </section>
+
+        <details class="card disclosure" id="cache-details">
+          <summary><span>Saved site checks</span></summary>
+          <div class="disclosure-body">
+            <p id="cache-summary" class="inset" role="status">Loading saved checks…</p>
+            <p>Approvals are saved for up to 15 minutes, or one minute when a provider is unavailable. Confirmed blocks are saved for up to 24 hours. Clear saved checks to check a site again on your next visit.</p>
+            <button type="button" id="clear-allowed">Clear saved checks</button>
+            <p id="cache-feedback" class="feedback" role="status"></p>
+          </div>
+        </details>
       </section>
-    </section>
-    <section role="tabpanel" aria-labelledby="tab-diagnostics" id="diagnostics" class="pane" hidden>
-    <h2>Help &amp; checks</h2>
-    <a id="setup-link" href="setup.html" target="_blank" rel="noopener">Setup guide</a>
-    <form id="domain-check">
-      <h3>Check a site</h3>
-      <p>Checks a hostname using your saved filters, even if it has an exception. Only the hostname is sent.</p>
-      <label for="domain">Domain</label>
-      <div class="actions">
-        <input id="domain" placeholder="example.com" required spellcheck="false">
-        <button type="submit">Run check</button>
-      </div>
-      <p class="status" id="domain-status" role="status"></p>
-    </form>
-    <h3>Block notices</h3>
-    <div class="actions">
-      <a href="blocked.html#preview" target="_blank" rel="noopener">Preview blocked page</a>
-      <button type="button" id="test">Test notification</button>
+
+      <section role="tabpanel" aria-labelledby="tab-exceptions" id="exceptions" class="view" tabindex="0" hidden>
+        <header class="view-heading">
+          <h2>Site exceptions</h2>
+          <p>Skip the extension’s checks for a hostname. Your network’s filters still apply.</p>
+        </header>
+        <section class="card" aria-labelledby="delay-heading">
+          <div class="card-heading">
+            <h3 id="delay-heading">Delay new exceptions</h3>
+            <span class="tag" id="exception-delay-status" role="status">Checking…</span>
+          </div>
+          <p>Wait 24 hours before applying a new exception or including more subdomains. Turning off the delay also takes 24 hours.</p>
+          <p id="exception-delay-detail" class="feedback" role="status"></p>
+          <div class="actions">
+            <button id="toggle-exception-delay" type="button" disabled>Loading…</button>
+            <button id="cancel-delay-disable" type="button" hidden>Cancel request to turn off</button>
+          </div>
+          <p id="exception-delay-feedback" class="feedback" role="status"></p>
+        </section>
+
+        <section class="card" aria-labelledby="exception-heading">
+          <h3 id="exception-heading">Add an exception</h3>
+          <form id="exception-form">
+            <div class="form-grid">
+              <div>
+                <label for="exception-host">Hostname</label>
+                <input id="exception-host" placeholder="www.example.com" required maxlength="254" spellcheck="false" autocomplete="off" autocapitalize="off">
+              </div>
+              <div>
+                <label for="exception-scope">Sites to include</label>
+                <select id="exception-scope">
+                  <option value="exact">This hostname only</option>
+                  <option value="subdomains">This hostname and all its subdomains</option>
+                </select>
+              </div>
+            </div>
+            <div class="actions">
+              <button class="button-primary" id="review-exception">Review exception</button>
+              <button id="cancel-edit" type="button" hidden>Cancel edit</button>
+            </div>
+          </form>
+          <p id="exception-feedback" class="feedback" role="status"></p>
+        </section>
+
+        <section class="card" aria-labelledby="saved-exceptions-heading">
+          <h3 id="saved-exceptions-heading" tabindex="-1">Saved exceptions</h3>
+          <div id="exception-list" class="exception-list"></div>
+          <p id="empty-exceptions" class="empty-state" hidden>No site exceptions yet.</p>
+          <p id="saved-exception-feedback" class="feedback" role="status"></p>
+        </section>
+        <section class="card" id="pending-exceptions" aria-labelledby="pending-exceptions-heading" hidden>
+          <h3 id="pending-exceptions-heading" tabindex="-1">Pending exceptions</h3>
+          <div id="pending-exception-list" class="exception-list"></div>
+          <p id="pending-exception-feedback" class="feedback" role="status"></p>
+        </section>
+      </section>
+
+      <section role="tabpanel" aria-labelledby="tab-diagnostics" id="diagnostics" class="view" tabindex="0" hidden>
+        <header class="view-heading"><h2>Help &amp; checks</h2></header>
+        <section class="card" aria-labelledby="domain-heading">
+          <h3 id="domain-heading">Check a site</h3>
+          <p>Send a hostname to your enabled providers for a fresh check. This also works for sites with an exception.</p>
+          <form id="domain-check">
+            <label for="domain">Hostname</label>
+            <div class="actions input-action">
+              <input id="domain" placeholder="example.com" required maxlength="2048" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="url">
+              <button class="button-primary" type="submit">Run check</button>
+            </div>
+          </form>
+          <div id="domain-result" class="result-panel lookup-result" hidden>
+            <div role="status">
+              <h4 id="domain-status"></h4>
+              <p id="domain-detail"></p>
+            </div>
+            <dl id="domain-answers" class="answer-list" aria-label="DNS provider replies" hidden></dl>
+          </div>
+        </section>
+        <div class="card-grid">
+          <section class="card" aria-labelledby="notices-heading">
+            <h3 id="notices-heading">Block notices</h3>
+            <p>See what a stopped tab looks like or send a test desktop notification.</p>
+            <div class="actions">
+              <a class="button-link" href="blocked.html#preview" target="_blank" rel="noopener">Preview blocked page</a>
+              <button type="button" id="test">Test notification</button>
+            </div>
+            <p id="notification-feedback" class="feedback" role="status"></p>
+          </section>
+          <section class="card" aria-labelledby="setup-heading">
+            <h3 id="setup-heading">Getting started</h3>
+            <p>Walk through the filters, your Control D connection, and the protection checklist.</p>
+            <a class="button-link" id="setup-link" href="setup.html" target="_blank" rel="noopener">Setup guide</a>
+          </section>
+        </div>
+      </section>
+
+      <section role="tabpanel" aria-labelledby="tab-about" id="about" class="view" tabindex="0" hidden>
+        <header class="view-heading"><h2>About DNS Tab Badger</h2></header>
+        <section class="card about-intro" aria-label="Extension information">
+          <img src="icon.png" alt="" width="64" height="64">
+          <div>
+            <p id="installed-version" class="tag"></p>
+            <p>Check the sites you open against family DNS filters and your optional Control D profile.</p>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="privacy-heading">
+          <h3 id="privacy-heading">What the filters see</h3>
+          <p>A lookup sends the hostname, such as example.com, to your enabled providers. Your connection settings and exceptions stay in this browser. Recent site decisions are stored for the browser session.</p>
+          <a class="button-link" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+        </section>
+        <section class="card" aria-labelledby="limits-heading">
+          <h3 id="limits-heading">Filtering limits</h3>
+          <p>Checks apply to whole hostnames in this browser profile. The filters can miss sites or stop them by mistake. Pages can start loading before a check finishes when First-visit protection is off.</p>
+          <p>Only reachable filters can check a site. A connected Control D profile must respond and allow it.</p>
+        </section>
+        <section class="card" aria-labelledby="support-heading">
+          <h3 id="support-heading">Project and support</h3>
+          <div class="actions">
+            <a class="button-link" href="https://github.com/jsculli0n/DNS-Tab-Badger-Extension" target="_blank" rel="noopener noreferrer">GitHub repository</a>
+            <a class="button-link" href="https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues" target="_blank" rel="noopener noreferrer">Report an issue</a>
+          </div>
+        </section>
+      </section>
     </div>
-    </section>
-    <section role="tabpanel" aria-labelledby="tab-about" id="about" class="pane" hidden>
-      <h2>About DNS Tab Badger</h2>
-      <p id="installed-version"></p>
-      <p>A personal browser extension that checks the sites you open against family DNS filters. You can add your own Control D rules alongside the public filters.</p>
-      <h3>What the filters see</h3>
-      <p>A lookup sends the hostname, such as example.com, to the DNS providers. The extension keeps your connection settings and exceptions in this browser. Recent site decisions are cached for the browser session.</p>
-      <p><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
-      <h3>Filtering limits</h3>
-      <p>DNS Tab Badger checks domains in this browser. A page may start loading before a check finishes. The filters can miss sites or block one by mistake, and they can’t distinguish individual posts or videos on the same domain.</p>
-      <p>If your network blocks access to a public filter, only the reachable filters can check the site. Your personal Control D connection, if configured, must also respond and allow it.</p>
 
-    </section>
-    <p class="status" id="status" role="status"></p>
-
-    <dialog id="exception-dialog" aria-labelledby="exception-title">
+    <dialog id="exception-dialog" aria-labelledby="exception-title" aria-describedby="exception-prompt">
       <h2 id="exception-title">Save this exception?</h2>
       <p id="exception-prompt"></p>
       <form method="dialog" class="actions">
-        <button value="cancel" autofocus>Cancel</button><button value="confirm">Save exception</button>
+        <button value="cancel" autofocus>Cancel</button><button class="button-primary" value="confirm">Save exception</button>
       </form>
     </dialog>
-    <dialog id="confirm-change" aria-labelledby="confirm-title">
+    <dialog id="confirm-change" aria-labelledby="confirm-title" aria-describedby="confirm-description">
       <h2 id="confirm-title">Start the 24-hour wait?</h2>
-      <p>Your current profile stays active. After 24 hours, select Switch profile to finish. You can cancel before switching.</p>
+      <p id="confirm-description">Your current profile stays active. After 24 hours, select Switch profile to finish. You can cancel the request before switching.</p>
       <form method="dialog" class="actions">
-        <button value="cancel" autofocus>Cancel</button>
-        <button value="confirm">Start wait</button>
+        <button value="cancel" autofocus>Cancel</button><button class="button-primary" value="confirm">Start wait</button>
+      </form>
+    </dialog>
+    <dialog id="remove-password-dialog" aria-labelledby="remove-password-title" aria-describedby="remove-password-description">
+      <h2 id="remove-password-title">Remove the settings password?</h2>
+      <p id="remove-password-description">Anyone using this browser profile will be able to change your filters and exceptions.</p>
+      <form method="dialog" class="actions">
+        <button value="cancel" autofocus>Cancel</button><button class="button-primary" value="confirm">Remove password</button>
       </form>
     </dialog>
   </main>

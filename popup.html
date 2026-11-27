@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="popup-page">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,24 +8,29 @@
   <script type="module" src="popup.js"></script>
 </head>
 <body>
-  <main class="quick">
-    <header><img src="icon-48.png" alt="" width="32" height="32"><h1>DNS Tab Badger</h1></header>
-    <section id="verdict" aria-labelledby="result">
-      <div class="context"><span class="signal" aria-hidden="true"></span><span id="context">This tab</span></div>
-      <h2 id="result" role="status">Reading tab status…</h2>
-      <p id="explanation"></p>
-      <p id="timing" hidden></p>
-      <button id="retry" type="button" hidden>Retry check</button>
+  <main class="popup">
+    <header class="brand">
+      <img src="icon-48.png" alt="" width="34" height="34">
+      <h1>DNS Tab Badger</h1>
+      <span id="lock" class="tag" hidden></span>
+    </header>
+    <section id="verdict" class="result-panel popup-verdict" aria-labelledby="result" data-state="checking">
+      <div class="popup-context"><span class="status-symbol" aria-hidden="true"></span><span id="context">This tab</span></div>
+      <div role="status"><h2 id="result">Reading tab status…</h2><p id="explanation"></p></div>
+      <p id="timing" class="form-hint" hidden></p>
+      <button class="button-primary" id="retry" type="button" hidden>Retry check</button>
     </section>
-    <details id="breakdown" hidden>
+    <details class="disclosure popup-breakdown" id="breakdown" hidden>
       <summary>How was this decided?</summary>
-      <p id="subject" hidden></p>
-      <dl id="answers" class="filter-list"></dl>
+      <div class="disclosure-body">
+        <p id="subject" hidden></p>
+        <dl id="answers" class="answer-list" aria-label="DNS provider replies" hidden></dl>
+      </div>
     </details>
-    <p id="feedback" role="status"></p>
+    <p id="feedback" class="feedback" role="status"></p>
     <footer>
       <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
-      <div class="actions"><span id="lock"></span><button id="open" type="button">Open settings</button></div>
+      <button id="open" class="button-primary" type="button">Open settings</button>
     </footer>
   </main>
 </body>

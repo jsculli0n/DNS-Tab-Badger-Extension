@@ -1,3 +1,5 @@
+import {renderAnswers, setStatus} from "./result-view.js";
+
 const byId = id => document.getElementById(id);
 const verdicts = {
   ok: ["Site allowed", "The filters that answered allowed this site."],
@@ -12,10 +14,6 @@ const verdicts = {
   unchecked: ["No decision yet", "There’s no recorded check for this page."],
   empty: ["No website to check", "Checks apply to public website hostnames."],
   error: ["Could not stop the site", "Close the affected tab."]
-};
-const labels = {
-  allowed: "Allowed", unavailable: "Unavailable", blocked: "Blocked", pending: "Pending at decision time",
-  refused: "Refused", nxdomain: "Domain not found", "no-address": "No address"
 };
 let retryToken;
 let identity;
@@ -53,18 +51,9 @@ function render({verdict, onNotice, retryToken:token, lockEnabled}) {
   const privateHost = onNotice || state === "blocked";
   byId("subject").hidden = !privateHost;
   byId("subject").textContent = privateHost ? hostname : "";
-  const list = byId("answers");
-  list.replaceChildren();
-  for (const [name,result] of Object.entries(answers || {})) {
-    const row = document.createElement("div");
-    const term = document.createElement("dt");
-    const value = document.createElement("dd");
-    term.textContent = name;
-    value.textContent = labels[result] || "Unknown";
-    row.append(term,value);
-    list.append(row);
-  }
-  byId("breakdown").hidden = !privateHost && !list.childElementCount;
+  renderAnswers(byId("answers"), answers);
+  byId("breakdown").hidden = !privateHost && byId("answers").hidden;
+  byId("lock").hidden = !lockEnabled;
   byId("lock").textContent = lockEnabled ? "Password protected" : "";
 }
 
@@ -77,23 +66,32 @@ async function refresh() {
   } catch {
     if (request === revision) {
       render({verdict:{state:"unchecked"}});
-      byId("feedback").textContent = "Couldn’t read this tab’s status.";
+      setStatus(byId("feedback"), "Couldn’t read this tab’s status.", "error");
     }
   }
 }
 byId("retry").onclick = async () => {
   const button = byId("retry");
   button.disabled = true;
-  byId("feedback").textContent = "Checking again…";
+  setStatus(byId("feedback"), "Checking again…", "checking");
   try {
     const reply = await chrome.runtime.sendMessage({type:"retry", token:retryToken});
     if (!reply || reply.error) throw Error(reply?.error || "Couldn’t retry the check.");
     await refresh();
     byId("feedback").textContent = "";
-  } catch (error) { byId("feedback").textContent = error.message; }
-  finally { button.disabled = false; }
+  } catch (error) {
+    setStatus(byId("feedback"), error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
 };
-byId("open").onclick = () => chrome.runtime.openOptionsPage();
+byId("open").onclick = async () => {
+  try {
+    await chrome.runtime.openOptionsPage();
+  } catch {
+    setStatus(byId("feedback"), "Couldn’t open settings. Try again.", "error");
+  }
+};
 chrome.storage.onChanged.addListener((changes,area) => {
   if ((area === "local" && changes.settingsLock) || (area === "session" &&
     Object.keys(changes).some(key => key.startsWith("verdict:") || key.startsWith("notice:")))) void refresh();
