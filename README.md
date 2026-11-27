@@ -4,15 +4,15 @@
 
 Family DNS filtering for Chrome and Edge on Windows. DNS Tab Badger checks the sites you open against several family filters and shows the result in the toolbar. It can help you avoid adult sites or set up filtering in a family browser.
 
-**[Download the latest release](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/releases/latest)** · **[Privacy policy](PRIVACY.md)** · **[Report an issue](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues)**
+**[Download for Chrome and Edge](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/releases/latest)** · **[Privacy policy](PRIVACY.md)** · **[Report an issue](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues)**
 
 ## Install or update
 
-1. Open the [latest release](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/releases/latest), download **Source code (zip)** under **Assets**, and extract it.
+1. Open the [latest release](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/releases/latest), download the **DNS-Tab-Badger** ZIP under **Assets**, and choose **Extract All** in File Explorer.
 2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
 3. Select **Load unpacked** and choose the folder containing `manifest.json`.
 
-To update, extract the new files over the same extension folder and select **Reload** on the extensions page. Keep that folder in place so the browser can load the extension.
+Keep the extracted folder in place. To update and keep your settings, extract the new ZIP into the folder you already loaded, replace the files, and select **Reload** for DNS Tab Badger on the extensions page.
 
 ## Set up protection
 
