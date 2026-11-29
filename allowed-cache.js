@@ -1,8 +1,12 @@
+import {siteHostname} from "./dns.js";
+import {approvalLimit, syncApprovalRules} from "./first-visit.js";
+import {extraFilterKey, extraFilters} from "./providers.js";
+
 const storageKey = "allowedSiteDecisions";
 const minute = 60 * 1000;
 const hour = 60 * 60 * 1000;
 const lifetimes = {allowed: hour, blocked: 24 * hour};
-const limit = 128;
+const limit = approvalLimit;
 const pending = new Map();
 let entries = new Map();
 let writes = Promise.resolve();
@@ -27,8 +31,29 @@ const ready = chrome.storage.session.get(storageKey).then(data => {
   return chrome.storage.session.remove("allowedDnsChecks");
 }).catch(() => {});
 
+export async function refreshApprovalRules() {
+  await ready;
+  return syncApprovalRules(async () => {
+    const {settings, [extraFilterKey]: selected} = await chrome.storage.local.get(["settings", extraFilterKey]);
+    const endpoint = settings?.endpoint || "";
+    const selection = JSON.stringify(extraFilters(selected));
+    return [...entries].flatMap(([key, {result, until}]) => {
+      if (result !== "allowed" || until <= Date.now() || !key.startsWith("[")) return [];
+      const [cachedEndpoint, hostname, extras] = JSON.parse(key);
+      if (cachedEndpoint !== endpoint || JSON.stringify(extras) !== selection ||
+          siteHostname("https://" + hostname) !== hostname) return [];
+      return [{hostname, until}];
+    });
+  });
+}
+
 function persist() {
-  writes = writes.then(() => chrome.storage.session.set({[storageKey]: [...entries]})).catch(() => {});
+  writes = writes.then(async () => {
+    await Promise.allSettled([
+      chrome.storage.session.set({[storageKey]: [...entries]}),
+      refreshApprovalRules()
+    ]);
+  });
   return writes;
 }
 
@@ -64,6 +89,7 @@ export async function checkSite(key, fresh, run) {
   if (!fresh && entry?.until > Date.now()) {
     return {...entry, allCached: true};
   }
+  if (entry?.until <= Date.now() && entry.result === "allowed") void refreshApprovalRules().catch(() => {});
   const work = run().then(async decision => {
     decision.checkedAt = Date.now();
     if (pending.get(key) === work) {

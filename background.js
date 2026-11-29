@@ -1,7 +1,7 @@
-import {gatePage, gateEnabled, gateStatus, toggleGate, cleanDisabledGate, permitResume, clearResume} from "./first-visit.js";
+import {approvalExpiryAlarm, gatePage, gateEnabled, gateStatus, toggleGate, cleanDisabledGate, permitResume, clearResume} from "./first-visit.js";
 import {settingsAccess} from "./settings-lock.js";
 import {matchingException, updateException, updateExceptionDelay} from "./exceptions.js";
-import {cacheSummary, clearAllowed} from "./allowed-cache.js";
+import {cacheSummary, clearAllowed, refreshApprovalRules} from "./allowed-cache.js";
 import {checkFilters} from "./filters.js";
 import {extraFilterKey, extraFilters, validateExtraFilters} from "./providers.js";
 import {shouldBlock, siteHostname} from "./dns.js";
@@ -11,6 +11,10 @@ chrome.runtime.onInstalled.addListener(({reason}) => {
   if (reason === "install") void chrome.tabs.create({url: chrome.runtime.getURL("setup.html")});
   if (reason === "update") void cleanDisabledGate({upgrade: true}).catch(() => {});
 });
+chrome.alarms.onAlarm.addListener(({name}) => {
+  if (name === approvalExpiryAlarm) void refreshApprovalRules().catch(() => {});
+});
+void refreshApprovalRules().catch(() => {});
 
 const pendingNavigation = new Map();
 const profileActions = new Set([
@@ -294,7 +298,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (fromSettings) {
       const access = await settingsAccess(message.type, message.password, sender.documentId);
       if (message.type === "first-visit-status") return gateStatus();
-      if (message.type === "set-first-visit") return toggleGate(message.enabled === true);
+      if (message.type === "set-first-visit") {
+        const status = await toggleGate(message.enabled === true);
+        if (status.enabled) await refreshApprovalRules().catch(() => {});
+        return status;
+      }
       if (message.type === "set-exception-delay") return updateExceptionDelay(message.action);
       if (message.type === "set-dns-filters") {
         const selection = validateExtraFilters(message.selection);

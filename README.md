@@ -56,7 +56,7 @@ Public filters that fail or time out appear as unavailable. Your connected perso
 
 ### First-visit protection and coverage
 
-With **First-visit protection** and its optional website permission enabled, the browser holds ordinary top-level HTTP and HTTPS GET visits on a local checking page until it has a decision. Redirects to another origin go through the check again. POST forms keep the usual navigation check and their contents are never replayed. With the option off, a page may begin loading during its check.
+With **First-visit protection** and its optional website permission enabled, a hostname with a saved DNS approval loads directly. Other ordinary top-level HTTP and HTTPS GET visits wait on a local checking page for a decision. Redirects to a different hostname use that hostname's own decision. POST forms keep the usual navigation check and their contents are never replayed. With the option off, a page may begin loading during its check.
 
 Filtering works at hostname level. First-visit protection excludes browser-internal pages, private hostnames, IP addresses, and embedded content. Requests served by a site's service worker can also fall outside the browser's request rules.
 

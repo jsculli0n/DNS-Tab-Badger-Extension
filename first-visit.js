@@ -1,6 +1,9 @@
 // The persistent redirect rule is also the user's saved on/off setting.
 const dnr = chrome.declarativeNetRequest;
 const gateId = 1;
+const approvalPriority = 3;
+export const approvalLimit = 128;
+export const approvalExpiryAlarm = "first-visit-approval-expiry";
 const resolverOrigins = chrome.runtime.getManifest().host_permissions;
 export const gatePage = chrome.runtime.getURL("checking.html");
 export const webOrigins = ["http://*/*", "https://*/*"];
@@ -47,6 +50,7 @@ async function turnOffGate() {
   await dnr.updateDynamicRules({removeRuleIds:[gateId]});
   const rules = await dnr.getSessionRules();
   if (rules.length) await dnr.updateSessionRules({removeRuleIds:rules.map(rule => rule.id)});
+  await chrome.alarms.clear(approvalExpiryAlarm);
   const hadResolverAccess = await chrome.permissions.contains({origins: resolverOrigins});
   let reloading = false;
   try {
@@ -96,11 +100,42 @@ export function toggleGate(enabled) {
   });
 }
 
-// Each allowance is limited to a single tab, scheme, hostname, port and GET.
-// Cross-origin redirects must pass the gate separately.
+// Session rules let verified hosts load directly before the service worker runs.
+export function syncApprovalRules(readApprovals) {
+  return updateRules(async () => {
+    if (!await gateEnabled()) return;
+    const now = Date.now();
+    const approvals = (await readApprovals()).filter(({until}) => until > now);
+    const expires = Math.min(...approvals.map(({until}) => until));
+    const alarm = await chrome.alarms.get(approvalExpiryAlarm);
+    if (approvals.length && alarm?.scheduledTime !== expires) {
+      await chrome.alarms.create(approvalExpiryAlarm, {when: expires});
+    }
+    const rules = await dnr.getSessionRules();
+    const old = new Map(rules.filter(rule => rule.priority === approvalPriority).map(rule => [rule.id, rule]));
+    const addRules = approvals.flatMap(({hostname}, index) => {
+      const id = index + 1;
+      const regexFilter = "^https?://" + hostname.replaceAll(".", "\\.") + "\\.?(:[0-9]+)?/";
+      if (old.get(id)?.condition.regexFilter === regexFilter) {
+        old.delete(id);
+        return [];
+      }
+      return [{
+        id, priority:approvalPriority, action:{type:"allow"},
+        condition:{regexFilter, resourceTypes:["main_frame"], requestMethods:["get"]}
+      }];
+    });
+    if (old.size || addRules.length) {
+      await dnr.updateSessionRules({removeRuleIds:[...old.keys()], addRules});
+    }
+    if (!approvals.length && alarm) await chrome.alarms.clear(approvalExpiryAlarm);
+  });
+}
+
+// A one-time resume is scoped to the checking tab and the original origin.
 export function permitResume(tabId, target) {
   const origin = new URL(target).origin;
-  const id = tabId + 1;
+  const id = tabId + approvalLimit + 1;
   return updateRules(async () => {
     if (!await gateEnabled()) throw new Error("First-visit protection is off. Reopen the destination to continue.");
     await dnr.updateSessionRules({removeRuleIds:[id], addRules:[{
@@ -111,6 +146,6 @@ export function permitResume(tabId, target) {
 }
 export function clearResume(tabId) {
   return updateRules(async () => {
-    if (dnr && tabId >= 0) await dnr.updateSessionRules({removeRuleIds:[tabId + 1]});
+    if (dnr && tabId >= 0) await dnr.updateSessionRules({removeRuleIds:[tabId + approvalLimit + 1]});
   });
 }

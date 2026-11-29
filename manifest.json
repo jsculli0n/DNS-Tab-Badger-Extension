@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "DNS Tab Badger",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Check sites with family DNS filters and an optional personal Control D, NextDNS, or SafeDNS profile.",
   "permissions": [
+    "alarms",
     "storage",
     "webNavigation",
     "notifications",

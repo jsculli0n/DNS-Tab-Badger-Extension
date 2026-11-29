@@ -31,6 +31,7 @@ const grants = new Set([...webOrigins, ...resolverOrigins]);
 const ruleLog = [];
 let dynamicRules = [{id: 1}];
 let sessionRules = [];
+const alarms = new Map();
 let reloaded = false;
 function updatedRules(rules, {removeRuleIds, addRules = []}) {
   return [...rules.filter(rule => !removeRuleIds.includes(rule.id)), ...addRules];
@@ -58,6 +59,12 @@ globalThis.chrome = {
     async updateSessionRules(changes) { ruleLog.push("session"); sessionRules = updatedRules(sessionRules, changes); }
   },
   notifications: {async create() {}},
+  alarms: {
+    onAlarm: event(),
+    async get(name) { return alarms.get(name); },
+    async create(name, {when}) { alarms.set(name, {scheduledTime: when}); },
+    async clear(name) { return alarms.delete(name); }
+  },
   webNavigation: {onBeforeNavigate, onCommitted: event()},
   tabs: {
     onRemoved: event(),
@@ -67,6 +74,7 @@ globalThis.chrome = {
 };
 
 const custom = "https://dns.controld.com/abcd1234/browser";
+const approvalAlarm = "first-visit-approval-expiry";
 const replacement = "https://dns.controld.com/next-profile";
 const requests = [];
 let customResult = "allowed";
@@ -111,6 +119,11 @@ function send(type, values = {}, url = getURL("settings.html"), documentId = "se
 
 function check(domain) {
   return send("check-domain", {domain: `https://${domain}`});
+}
+
+function hasApprovalRule(url) {
+  return sessionRules.some(rule => rule.action?.type === "allow" &&
+    rule.condition.regexFilter && new RegExp(rule.condition.regexFilter, "i").test(url));
 }
 
 async function navigate(url) {
@@ -207,6 +220,7 @@ test("partial approvals are revisited on recovery or expiry, and Retry uses all 
 
   cloudflareResult = "allowed";
   assert.equal((await check("probe.example.net")).result, "allowed");
+  assert.equal(hasApprovalRule(firstSite), false);
   cloudflareResult = "blocked";
   assert.equal((await navigate(firstSite)).state, "blocked");
 
@@ -346,6 +360,13 @@ test("upgrade caps saved approvals and first-visit checks reuse approvals for on
   const verdictKey = "verdict:" + tab.id;
   const fresh = (await session.get(verdictKey))[verdictKey];
   assert.equal(fresh.until, now + hour);
+  assert.equal(hasApprovalRule(freshUrl), true);
+  assert.equal(hasApprovalRule(freshUrl + "next"), true);
+  assert.equal(hasApprovalRule("https://sub.example.net/"), false);
+  assert.equal(hasApprovalRule("https://example.net.other.com/"), false);
+  chrome.webNavigation.onCommitted.emit({tabId: tab.id, frameId: 0, url: freshUrl, transitionQualifiers: []});
+  await setImmediate();
+  assert.equal(hasApprovalRule(freshUrl), true);
   now += 20 * 60_000;
   cloudflareResult = "blocked";
   requests.length = 0;
@@ -358,8 +379,18 @@ test("upgrade caps saved approvals and first-visit checks reuse approvals for on
   assert.deepEqual(await openGate("https://sub.example.net/"), {});
   assert.equal((await session.get(verdictKey))[verdictKey].state, "blocked");
   now = fresh.until;
+  chrome.alarms.onAlarm.emit({name: approvalAlarm});
+  await setImmediate();
+  assert.equal(hasApprovalRule(nextPage), false);
   assert.deepEqual(await openGate(nextPage), {});
   assert.equal((await session.get(verdictKey))[verdictKey].state, "blocked");
+
+  cloudflareResult = undefined;
+  const anotherHost = "https://another.example.net/";
+  assert.deepEqual(await openGate(anotherHost), {resume: anotherHost});
+  assert.equal(hasApprovalRule(anotherHost), true);
+  assert.deepEqual(await send("clear-allowed"), {});
+  assert.equal(hasApprovalRule(anotherHost), false);
 });
 
 test("first-visit turns off, releases only broad access and can be re-enabled", async t => {
@@ -553,10 +584,14 @@ test("a provider change replaces cached decisions and is honored during pending 
   const target = "https://new-filter-cache.example.org/";
   assert.equal((await navigate(target)).state, "ok");
   assert.equal((await navigate(target)).allCached, true);
+  for (const origin of webOrigins) grants.add(origin);
+  assert.equal((await send("set-first-visit", {enabled: true})).enabled, true);
+  assert.equal(hasApprovalRule(target), true);
 
   try {
     providerReplies.set("family.canadianshield.cira.ca", {1: "blocked"});
     await send("set-dns-filters", {selection: ["cira"]});
+    assert.equal(hasApprovalRule(target), false);
     const verdict = await navigate(target);
     assert.equal(verdict.state, "blocked");
     assert.equal(verdict.provider, "CIRA Canadian Shield Family");

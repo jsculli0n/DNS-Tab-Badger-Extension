@@ -23,7 +23,7 @@ Each provider can see the source IP address of the connection. If you connect a 
 ## Data kept in your browser
 
 - **Settings.** The extension stores your provider selections, personal DNS address and profile name, pending changes, site exceptions, and setup progress in your browser profile. If you use Settings lock, it stores a salted password verifier. It uses the password locally to create or check that verifier.
-- **Recent checks.** The browser session holds per-tab verdicts, cached DNS decisions, and retry addresses when needed. The extension can reuse a full approval for up to 15 minutes, an approval with an unavailable provider for up to one minute, and a confirmed block for up to 24 hours. Closing and restarting the browser clears its extension session storage.
+- **Recent checks.** The browser session holds per-tab verdicts, cached DNS decisions, and retry addresses when needed. With First-visit protection on, temporary browser rules use cached approvals for the exact hostname. The extension can reuse a full approval for up to one hour, an approval with an unavailable provider for up to five minutes, and a confirmed block for up to 24 hours. Closing and restarting the browser clears this session data.
 - **Notifications.** Desktop notifications use a general message. The site hostname is available in the browser on the notice page under **Show details**.
 
 ## Browser permissions
