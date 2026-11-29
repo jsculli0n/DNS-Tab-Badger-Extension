@@ -64,7 +64,7 @@ Turning off First-visit protection releases its optional website access. If Chro
 
 ### Saved checks
 
-- Full approvals are cached for up to 15 minutes. An approval with an unavailable provider is cached for up to one minute. When a provider responds on another check, affected approvals are rechecked on the next visit.
+- Full approvals are cached for up to one hour per hostname and reused across pages and refreshes. An approval with an unavailable provider is cached for up to five minutes. When a provider responds on another check, affected approvals are rechecked on the next visit.
 - Confirmed blocks, including zero-address replies and explicit DNS policy blocks, are cached for up to 24 hours.
 - Switching profiles clears saved checks. After editing a provider rule, clear checks under **Protection > Saved site checks**. Manual checks and **Retry** ask for fresh answers.
 

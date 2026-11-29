@@ -144,7 +144,7 @@ test("a working Control D profile can verify a site during a public DNS outage",
   assert.equal(mixed.provider, "Custom Control D");
   assert.equal(mixed.unavailable.length, 4);
   assert.equal(new Set(requests).size, 5);
-  assert.equal(mixed.until - mixed.checkedAt, 60_000);
+  assert.equal(mixed.until - mixed.checkedAt, 5 * 60_000);
 
   customResult = "unavailable";
   publicResult = "allowed";
@@ -212,7 +212,9 @@ test("partial approvals are revisited on recovery or expiry, and Retry uses all 
 
   cloudflareResult = undefined;
   assert.equal((await navigate(secondSite)).state, "partial");
-  now += 60_001;
+  now += 2 * 60_000;
+  assert.equal((await navigate(secondSite)).allCached, true);
+  now += 3 * 60_000;
   cloudflareResult = "blocked";
   assert.equal((await navigate(secondSite)).state, "blocked");
 
@@ -310,10 +312,10 @@ test("an internal check error pauses the site and Retry can recover", async t =>
   assert.equal(tab.url, target);
 });
 
-test("upgrade caps saved approvals and live approvals expire in fifteen minutes", async t => {
-  const quarterHour = 15 * 60_000;
+test("upgrade caps saved approvals and first-visit checks reuse approvals for one hour per hostname", async t => {
+  const hour = 60 * 60_000;
   const cachedAt = Date.now();
-  let now = cachedAt + quarterHour - 1;
+  let now = cachedAt + hour - 1;
   t.mock.method(Date, "now", () => now);
   const longApproval = {result: "allowed", checkedAt: cachedAt, until: cachedAt + 3 * 60 * 60_000};
   await session.set({allowedSiteDecisions: [
@@ -325,7 +327,7 @@ test("upgrade caps saved approvals and live approvals expire in fifteen minutes"
   const allowed = async () => ({result: "allowed", allCached: false});
   const saved = await checkSite("saved-approval", false, allowed);
   assert.equal(saved.allCached, true);
-  assert.equal(saved.until, cachedAt + quarterHour);
+  assert.equal(saved.until, cachedAt + hour);
   assert.equal((await checkSite("missing-time", false, allowed)).allCached, false);
   assert.equal((await checkSite("saved-block", false, allowed)).result, "blocked");
   now++;
@@ -335,12 +337,29 @@ test("upgrade caps saved approvals and live approvals expire in fifteen minutes"
   customResult = "allowed";
   publicResult = "allowed";
   cloudflareResult = undefined;
-  const freshUrl = "https://fresh-approval.example.net/";
-  const fresh = await navigate(freshUrl);
-  assert.equal(fresh.until, now + quarterHour);
-  now += quarterHour;
+  function openGate(target) {
+    tab.url = getURL("checking.html") + "#" + target;
+    return send("first-visit-check", {}, tab.url);
+  }
+  const freshUrl = "https://example.net/";
+  assert.deepEqual(await openGate(freshUrl), {resume: freshUrl});
+  const verdictKey = "verdict:" + tab.id;
+  const fresh = (await session.get(verdictKey))[verdictKey];
+  assert.equal(fresh.until, now + hour);
+  now += 20 * 60_000;
   cloudflareResult = "blocked";
-  assert.equal((await navigate(freshUrl)).state, "blocked");
+  requests.length = 0;
+  assert.deepEqual(await openGate(freshUrl), {resume: freshUrl});
+  const nextPage = freshUrl + "next";
+  assert.deepEqual(await openGate(nextPage), {resume: nextPage});
+  assert.equal((await session.get(verdictKey))[verdictKey].allCached, true);
+  assert.deepEqual(requests, []);
+
+  assert.deepEqual(await openGate("https://sub.example.net/"), {});
+  assert.equal((await session.get(verdictKey))[verdictKey].state, "blocked");
+  now = fresh.until;
+  assert.deepEqual(await openGate(nextPage), {});
+  assert.equal((await session.get(verdictKey))[verdictKey].state, "blocked");
 });
 
 test("first-visit turns off, releases only broad access and can be re-enabled", async t => {

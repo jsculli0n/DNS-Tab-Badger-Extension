@@ -1,7 +1,7 @@
 const storageKey = "allowedSiteDecisions";
 const minute = 60 * 1000;
 const hour = 60 * 60 * 1000;
-const lifetimes = {allowed: 15 * minute, blocked: 24 * hour};
+const lifetimes = {allowed: hour, blocked: 24 * hour};
 const limit = 128;
 const pending = new Map();
 let entries = new Map();
@@ -9,7 +9,7 @@ let writes = Promise.resolve();
 
 function checkLifetime(decision) {
   const result = decision.result ?? "allowed";
-  return result === "allowed" && decision.unavailable?.length ? minute : lifetimes[result];
+  return result === "allowed" && decision.unavailable?.length ? 5 * minute : lifetimes[result];
 }
 
 const ready = chrome.storage.session.get(storageKey).then(data => {
