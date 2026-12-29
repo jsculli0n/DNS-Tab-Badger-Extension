@@ -111,6 +111,12 @@ globalThis.fetch = async (input, {signal}) => {
   const header = Buffer.from([0, 0, 0x81, nxdomain ? 0x83 : 0x80, 0, 1, 0, noAddress ? 0 : 1, 0, 0, 0, 0]);
   const address = Array.isArray(result) ? result : result === "blocked" ? [0, 0, 0, 0] : [192, 0, 2, 1];
   const answer = Buffer.from([0xc0, 12, 0, recordType, 0, 1, 0, 0, 0, 60, 0, address.length, ...address]);
+  if (result.cname) {
+    const alias = Buffer.from([0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, result.cname.length, ...result.cname]);
+    header[7] = 2;
+    return new Response(Buffer.concat([header, question, alias, Buffer.from([0xc0, 12, 0, recordType, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 1])]),
+      {headers: {"content-type": "application/dns-message"}});
+  }
   const packet = Buffer.concat(noAddress ? [header, question] : [header, question, answer]);
   return new Response(packet, {headers: {"content-type": "application/dns-message"}});
 };
@@ -806,4 +812,29 @@ test("saved approvals keep recently used sites and their browser rules", async (
   assert.equal(hasApprovalRule("https://site-1.example.org/"), false);
   assert.equal(hasApprovalRule("https://one-more.example.org/"), true);
   assert.equal(sessionRules.filter(rule => before.get(rule.id) !== rule).length, 1);
+});
+
+test("an AdGuard redirect to its block page stops the visit", async () => {
+  await useFilters("allowed");
+  await send("set-dns-filters", {selection: ["adguard"]});
+  const wireName = name => [...name.split(".").flatMap(label => [label.length, ...Buffer.from(label)]), 0];
+  const compressed = [12, ...Buffer.from("family-block"), 0xc0, 18]; // Points at dns.adguard.com in the question.
+  try {
+    for (const [hostname, cname, result] of [
+      ["adult.example.org", wireName("family-block.dns.adguard.com"), "blocked"],
+      ["unsafe.example.org", wireName("standard-block.dns.adguard.com"), "blocked"],
+      ["probe.dns.adguard.com", compressed, "blocked"],
+      ["alias.example.org", wireName("cdn.example.net"), "allowed"]
+    ]) {
+      providerReplies.set("family.adguard-dns.com", {1: {cname}});
+      const decision = await check(hostname);
+      assert.equal(decision.result, result, hostname);
+      if (result === "blocked") assert.equal(decision.provider, "AdGuard Family");
+    }
+    providerReplies.clear();
+    providerReplies.set("doh.cleanbrowsing.org", {1: {cname: wireName("family-block.dns.adguard.com")}});
+    assert.equal((await check("other-provider.example.org")).result, "allowed");
+  } finally {
+    providerReplies.clear();
+  }
 });
