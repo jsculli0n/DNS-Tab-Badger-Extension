@@ -87,6 +87,9 @@ export async function checkSite(key, fresh, run) {
   if (pending.has(key)) return pending.get(key);
   const entry = entries.get(key);
   if (!fresh && entry?.until > Date.now()) {
+    // Move sites in use to the end; the entry at the front is dropped at the limit.
+    entries.delete(key);
+    entries.set(key, entry);
     return {...entry, allCached: true};
   }
   if (entry?.until <= Date.now() && entry.result === "allowed") void refreshApprovalRules().catch(() => {});

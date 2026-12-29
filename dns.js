@@ -5,7 +5,8 @@ export function siteHostname(value) {
     if (["http:", "https:"].includes(url.protocol) && hostname.length <= 253 &&
         !/\.(?:localhost|local|lan|internal|test|invalid|arpa|onion|home)$/i.test(hostname) &&
         !/^(?:\d+\.){3}\d+$/.test(hostname) &&
-        /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(hostname)) {
+        // Browsers also load names with underscores or edge hyphens, such as my_site.example.com.
+        /^(?:[a-z0-9_-]{1,63}\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(hostname)) {
       return hostname;
     }
   } catch {

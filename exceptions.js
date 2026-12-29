@@ -23,7 +23,7 @@ function saveSettings(change) {
 
 export function exceptionHostname(value) {
   const input = typeof value === "string" ? value.trim() : "";
-  if (!/^[a-z0-9.-]+$/i.test(input)) throw new Error("Enter just the hostname, such as www.example.com.");
+  if (!/^[a-z0-9._-]+$/i.test(input)) throw new Error("Enter just the hostname, such as www.example.com.");
   const host = siteHostname("https://" + input);
   if (!host || host !== input.toLowerCase().replace(/\.$/, "")) throw new Error("Enter a public website hostname.");
   return host;

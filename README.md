@@ -8,6 +8,8 @@ Family DNS filtering for Chrome and Edge on Windows. DNS Tab Badger checks the s
 
 ## Install or update
 
+Requires Chrome or Edge 123 or later.
+
 1. Open the [latest release](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/releases/latest), download the **DNS-Tab-Badger** ZIP under **Assets**, and choose **Extract All** in File Explorer.
 2. Open `chrome://extensions` or `edge://extensions` and turn on **Developer mode**.
 3. Select **Load unpacked** and choose the folder containing `manifest.json`.
@@ -24,6 +26,23 @@ In the toolbar popup, choose **Open settings**. The **Protection checklist** sho
 4. Open **Help & checks** to preview the block notice. On a block, **Leave this site** opens a new tab page and **Close tab** exits directly. **Show details** reveals the hostname.
 
 Apply these settings in each browser profile your family uses. Settings unlock for the current settings tab until you close or reload it. Anyone who controls the browser can disable the extension or clear its data.
+
+### Private windows
+
+Chrome and Edge keep extensions out of Incognito and InPrivate windows until you allow them, so sites opened there are unfiltered by default. In **Protection checklist → Private windows**, open the extension details and turn on **Allow in Incognito** or **Allow in InPrivate**. Browsers cannot show extension pages in private windows, so a stopped site leaves a blank tab with the badge and a desktop notification. Open the popup to see the reason.
+
+## Toolbar badge
+
+| Badge | Meaning |
+| --- | --- |
+| **OK** (green) | The filters allowed the site |
+| **~** (amber) | Allowed, but some filters could not verify it |
+| **STOP** (red) | A filter blocked the site |
+| **?** (amber) | A filter could not find the domain or refused the lookup |
+| **!** (amber or red) | The site could not be verified, or the check failed |
+| **EX** (blue) | A saved exception applied |
+
+A tab that was open before the extension started has no badge. Open the popup and choose **Check this site**.
 
 ## DNS providers
 
@@ -64,6 +83,7 @@ Turning off First-visit protection releases its optional website access. If Chro
 
 ### Saved checks
 
+- Up to 128 recent sites are kept. When the list is full, the site used least recently is dropped.
 - Full approvals are cached for up to one hour per hostname and reused across pages and refreshes. An approval with an unavailable provider is cached for up to five minutes. When a provider responds on another check, affected approvals are rechecked on the next visit.
 - Confirmed blocks, including zero-address replies and explicit DNS policy blocks, are cached for up to 24 hours.
 - Switching profiles clears saved checks. After editing a provider rule, clear checks under **Protection > Saved site checks**. Manual checks and **Retry** ask for fresh answers.
