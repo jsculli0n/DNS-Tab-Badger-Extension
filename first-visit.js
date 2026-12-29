@@ -66,9 +66,23 @@ async function turnOffGate() {
   return reloading;
 }
 
+const gateRule = {
+  id:gateId, priority:1,
+  action:{type:"redirect",redirect:{regexSubstitution:gatePage + "#\\0"}},
+  condition:{
+    regexFilter:"^https?://([a-z0-9_-]+\\.)+[a-z][a-z0-9-]*\\.?(:[0-9]+)?/.*",
+    excludedRequestDomains:localSuffixes, resourceTypes:["main_frame"], requestMethods:["get"]
+  }
+};
+
 export function cleanDisabledGate({upgrade = false} = {}) {
   return updateRules(async () => {
-    if ((upgrade || await hasGateRule()) && !await gateEnabled()) await turnOffGate();
+    if (await gateEnabled()) {
+      // The saved rule outlives the version that created it.
+      if (upgrade) await dnr.updateDynamicRules({removeRuleIds:[gateId], addRules:[gateRule]});
+    } else if (upgrade || await hasGateRule()) {
+      await turnOffGate();
+    }
   });
 }
 
@@ -82,16 +96,8 @@ export function toggleGate(enabled) {
     if (!await chrome.permissions.contains({origins:webOrigins})) {
       throw Error("Allow website access to turn on first-visit protection.");
     }
-    const rule = {
-      id:gateId, priority:1,
-      action:{type:"redirect",redirect:{regexSubstitution:gatePage + "#\\0"}},
-      condition:{
-        regexFilter:"^https?://([a-z0-9-]+\\.)+[a-z][a-z0-9-]*\\.?(:[0-9]+)?/.*",
-        excludedRequestDomains:localSuffixes, resourceTypes:["main_frame"], requestMethods:["get"]
-      }
-    };
     try {
-      await dnr.updateDynamicRules({removeRuleIds:[gateId], addRules:[rule]});
+      await dnr.updateDynamicRules({removeRuleIds:[gateId], addRules:[gateRule]});
     } catch {
       await releaseWebAccess();
       throw new Error("First-visit protection couldn’t be turned on. Try again.");
@@ -112,35 +118,41 @@ export function syncApprovalRules(readApprovals) {
       await chrome.alarms.create(approvalExpiryAlarm, {when: expires});
     }
     const rules = await dnr.getSessionRules();
-    const old = new Map(rules.filter(rule => rule.priority === approvalPriority).map(rule => [rule.id, rule]));
-    const addRules = approvals.flatMap(({hostname}, index) => {
-      const id = index + 1;
-      const regexFilter = "^https?://" + hostname.replaceAll(".", "\\.") + "\\.?(:[0-9]+)?/";
-      if (old.get(id)?.condition.regexFilter === regexFilter) {
-        old.delete(id);
-        return [];
-      }
-      return [{
+    const wanted = new Set(approvals.map(({hostname}) =>
+      "^https?://" + hostname.replaceAll(".", "\\.") + "\\.?(:[0-9]+)?/"));
+    // Keep rules that still apply, so one new approval does not rewrite the rest.
+    const usedIds = new Set();
+    const removeRuleIds = [];
+    for (const {id, priority, condition} of rules) {
+      if (priority !== approvalPriority) continue;
+      if (wanted.delete(condition.regexFilter)) usedIds.add(id);
+      else removeRuleIds.push(id);
+    }
+    let id = 0;
+    const addRules = [...wanted].map(regexFilter => {
+      do id++; while (usedIds.has(id));
+      return {
         id, priority:approvalPriority, action:{type:"allow"},
         condition:{regexFilter, resourceTypes:["main_frame"], requestMethods:["get"]}
-      }];
+      };
     });
-    if (old.size || addRules.length) {
-      await dnr.updateSessionRules({removeRuleIds:[...old.keys()], addRules});
+    if (removeRuleIds.length || addRules.length) {
+      await dnr.updateSessionRules({removeRuleIds, addRules});
     }
     if (!approvals.length && alarm) await chrome.alarms.clear(approvalExpiryAlarm);
   });
 }
 
 // A one-time resume is scoped to the checking tab and the original origin.
-export function permitResume(tabId, target) {
+// The background resumes private tabs, where the checking page cannot load.
+export function permitResume(tabId, target, {fromBackground = false} = {}) {
   const origin = new URL(target).origin;
   const id = tabId + approvalLimit + 1;
   return updateRules(async () => {
     if (!await gateEnabled()) throw new Error("First-visit protection is off. Reopen the destination to continue.");
     await dnr.updateSessionRules({removeRuleIds:[id], addRules:[{
       id, priority:2, action:{type:"allow"},
-      condition:{urlFilter:"|" + origin + "/", tabIds:[tabId], initiatorDomains:[chrome.runtime.id], resourceTypes:["main_frame"], requestMethods:["get"]}
+      condition:{urlFilter:"|" + origin + "/", tabIds:[tabId], ...(!fromBackground && {initiatorDomains:[chrome.runtime.id]}), resourceTypes:["main_frame"], requestMethods:["get"]}
     }]});
   });
 }

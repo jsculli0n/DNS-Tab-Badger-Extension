@@ -68,7 +68,12 @@ export const publicFilters = [
   {id: "controld", name: "Control D Family Friendly", endpoint: "https://freedns.controld.com/family", required: true},
   {id: "cleanbrowsing", name: "CleanBrowsing Family", endpoint: "https://doh.cleanbrowsing.org/doh/family-filter/", required: true},
   {id: "cloudflare", name: "Cloudflare Families", endpoint: "https://family.cloudflare-dns.com/dns-query", required: true},
-  {id: "adguard", name: "AdGuard Family", endpoint: "https://family.adguard-dns.com/dns-query"},
+  {
+    id: "adguard", name: "AdGuard Family", endpoint: "https://family.adguard-dns.com/dns-query",
+    // AdGuard answers adult and dangerous sites with a CNAME to these block pages
+    // (AdGuardDNS config.dist.yaml, adult_blocking and safe_browsing).
+    blockHosts: ["family-block.dns.adguard.com", "standard-block.dns.adguard.com"]
+  },
   {
     id: "familyshield", name: "Cisco OpenDNS FamilyShield", endpoint: "https://familyshield.opendns.com/dns-query",
     // Cisco documents these addresses as its Umbrella block pages (document 224799).

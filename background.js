@@ -39,18 +39,45 @@ const notices = new Map();
 const noticePage = chrome.runtime.getURL("blocked.html");
 const checkErrorMessage = "DNS Tab Badger couldn’t complete the check. Try again.";
 
+// Private windows cannot load extension pages, and extensions cannot open data: URLs.
+// A stopped private tab goes blank; the badge, popup and a notification explain why.
+const privateNoticePage = "about:blank#site-stopped";
+
+const colors = {positive: "#17664e", caution: "#83540a", critical: "#a13f39", progress: "#22688a"};
 const healthLabels = {
   ready: ["", "Waiting for a site check"],
-  ok: ["OK", "Site allowed"],
-  partial: ["~", "Site allowed with fewer filters"],
-  blocked: ["STOP", "Site blocked"],
-  nxdomain: ["?", "Domain not found"],
-  refused: ["?", "Lookup refused"],
-  exception: ["EX", "Site exception applied"],
-  unavailable: ["!", "Site could not be checked"],
-  "check-error": ["!", "Extension check failed"],
-  error: ["!", "Could not stop a site"]
+  ok: ["OK", "Site allowed", colors.positive],
+  partial: ["~", "Site allowed with fewer filters", colors.caution],
+  blocked: ["STOP", "Site blocked", colors.critical],
+  nxdomain: ["?", "Domain not found", colors.caution],
+  refused: ["?", "Lookup refused", colors.caution],
+  exception: ["EX", "Site exception applied", colors.progress],
+  unavailable: ["!", "Site could not be checked", colors.caution],
+  "check-error": ["!", "Extension check failed", colors.critical],
+  error: ["!", "Could not stop a site", colors.critical]
 };
+
+function showBadge(tabId, state) {
+  const [text, label, color] = healthLabels[state];
+  return Promise.allSettled([
+    chrome.action.setBadgeText({tabId, text}),
+    chrome.action.setTitle({tabId, title: "DNS Tab Badger · " + label}),
+    ...(color ? [
+      chrome.action.setBadgeBackgroundColor({tabId, color}),
+      chrome.action.setBadgeTextColor({tabId, color: "#ffffff"})
+    ] : [])
+  ]);
+}
+
+// The browser clears a tab's badge when a page commits, which is often after a fast check.
+async function restoreBadge(tabId, url) {
+  const key = "verdict:" + tabId;
+  const verdict = (await chrome.storage.session.get(key))[key];
+  if (!verdict || pendingNavigation.has(tabId)) return;
+  const onNotice = url.startsWith(noticePage + "#") || url === privateNoticePage;
+  const allowed = ["ok", "partial", "exception"].includes(verdict.state);
+  if (onNotice ? !allowed : verdict.hostname === siteHostname(url)) await showBadge(tabId, verdict.state);
+}
 
 async function setHealth(state, decision = {}, tabId, hostname) {
   const {unavailable = [], answers = {}, provider = "", allCached = false} = decision;
@@ -58,12 +85,7 @@ async function setHealth(state, decision = {}, tabId, hostname) {
   const updates = {health: summary};
   if (tabId == null) return chrome.storage.session.set(updates);
   updates["verdict:" + tabId] = {...decision, ...summary, hostname};
-  const [text, label] = healthLabels[state];
-  await Promise.allSettled([
-    chrome.storage.session.set(updates),
-    chrome.action.setBadgeText({tabId, text}),
-    chrome.action.setTitle({tabId, title: "DNS Tab Badger · " + label})
-  ]);
+  await Promise.allSettled([chrome.storage.session.set(updates), showBadge(tabId, state)]);
 }
 
 function recordDecision(decision, tabId, hostname) {
@@ -117,11 +139,17 @@ async function initializeBadge() {
 void initializeBadge().catch(() => {});
 
 async function stopTab(tabId, hostname, url, result, provider) {
-  const token = crypto.randomUUID();
-  const notice = {token, hostname, result, provider, retry: result === "blocked" ? null : url};
-  notices.set(tabId, notice);
-  const redirect = chrome.tabs.update(tabId, {url: noticePage + "#" + token});
-  void chrome.storage.session.set({["notice:" + tabId]: notice}).catch(() => {});
+  const {incognito} = await chrome.tabs.get(tabId).catch(() => ({}));
+  let redirect;
+  if (incognito) {
+    redirect = chrome.tabs.update(tabId, {url: privateNoticePage});
+  } else {
+    const token = crypto.randomUUID();
+    const notice = {token, hostname, result, provider, retry: result === "blocked" ? null : url};
+    notices.set(tabId, notice);
+    redirect = chrome.tabs.update(tabId, {url: noticePage + "#" + token});
+    void chrome.storage.session.set({["notice:" + tabId]: notice}).catch(() => {});
+  }
   try {
     await redirect;
   } catch {
@@ -129,7 +157,10 @@ async function stopTab(tabId, hostname, url, result, provider) {
     void notify("The extension could not replace a tab. Close the affected tab.").catch(() => {});
     return false;
   }
-  if (result === "blocked") void notify("A site was stopped. See the browser tab for details.").catch(() => {});
+  const message = incognito
+    ? result === "blocked" ? "A site was stopped in a private window." : "A site in a private window could not be verified. Open it again to retry."
+    : result === "blocked" ? "A site was stopped. See the browser tab for details." : "";
+  if (message) void notify(message).catch(() => {});
   return true;
 }
 
@@ -138,6 +169,7 @@ async function checkNavigation({tabId, frameId, url}) {
   pendingNavigation.delete(tabId);
   if (url.startsWith(gatePage + "#")) return;
   if (url.startsWith(noticePage + "#") && url !== noticePage + "#preview") return;
+  if (url === privateNoticePage) return;
   void chrome.action.setBadgeText({tabId, text:""}).catch(() => {});
   void chrome.action.setTitle({tabId, title:"DNS Tab Badger"}).catch(() => {});
   notices.delete(tabId);
@@ -196,6 +228,18 @@ chrome.webNavigation.onCommitted.addListener(details => {
   }
   fragments.delete(details.tabId);
   if (details.transitionQualifiers.includes("server_redirect")) check(details);
+  void restoreBadge(details.tabId, details.url).catch(() => {});
+});
+// First-visit protection redirects to the checking page. A private tab cannot
+// load that page, so run the same check here and continue from the background.
+chrome.webNavigation.onErrorOccurred.addListener(({tabId, frameId, url}) => {
+  if (frameId !== 0 || !url.startsWith(gatePage + "#")) return;
+  void (async () => {
+    if (!(await chrome.tabs.get(tabId)).incognito) return;
+    pendingNavigation.delete(tabId);
+    const {resume} = await checkFromGate(tabId, url, {fromBackground: true});
+    if (resume) await chrome.tabs.update(tabId, {url: resume});
+  })().catch(() => {});
 });
 chrome.tabs.onRemoved.addListener(tabId => {
   fragments.delete(tabId);
@@ -204,6 +248,29 @@ chrome.tabs.onRemoved.addListener(tabId => {
   notices.delete(tabId);
   void chrome.storage.session.remove(["notice:" + tabId, "retry:" + tabId, "verdict:" + tabId]).catch(() => {});
 });
+
+async function checkFromGate(id, address, options) {
+  let target = address.slice(gatePage.length + 1);
+  const original = fragments.get(id);
+  if (original?.split("#")[0] === target) target = original;
+  const hostname = siteHostname(target);
+  if (!hostname || !await gateEnabled()) throw Error("First-visit protection is unavailable. Reopen the destination to continue.");
+  const decision = await checkFromPage(id, address, hostname, false);
+  void recordDecision(decision, id, hostname);
+  if (decision.result !== "allowed") {
+    if (!await stopTab(id, hostname, target, decision.result, decision.provider)) {
+      throw new Error("The extension couldn’t show the site notice. Close this tab or retry.");
+    }
+    return {};
+  }
+  try {
+    await permitResume(id, target, options);
+  } catch {
+    await setHealth("check-error", {}, id, hostname);
+    throw new Error(checkErrorMessage);
+  }
+  return {resume:target};
+}
 
 let settingsQueue = Promise.resolve();
 chrome.permissions?.onRemoved?.addListener(({origins}) => {
@@ -218,34 +285,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const fromSetup = sender.url === chrome.runtime.getURL("setup.html");
   if (fromSetup && message.type !== "profile-status") return;
   const fromPopup = sender.url === chrome.runtime.getURL("popup.html");
-  if (fromPopup && !["tab-status", "retry"].includes(message.type)) return;
+  if (fromPopup && !["tab-status", "retry", "check-tab"].includes(message.type)) return;
   const fromGate = sender.url?.startsWith(gatePage + "#") && sender.tab?.id != null && sender.frameId === 0;
   if (fromGate && message.type !== "first-visit-check") return;
   if (!fromSetup && !fromSettings && !fromNotice && !fromPopup && !fromGate) return;
   async function handle() {
-    if (fromGate) {
-      const id = sender.tab.id;
-      let target = sender.url.slice(gatePage.length + 1);
-      const original = fragments.get(id);
-      if (original?.split("#")[0] === target) target = original;
-      const hostname = siteHostname(target);
-      if (!hostname || !await gateEnabled()) throw Error("First-visit protection is unavailable. Reopen the destination to continue.");
-      const decision = await checkFromPage(id, sender.url, hostname, false);
-      void recordDecision(decision, id, hostname);
-      if (decision.result !== "allowed") {
-        if (!await stopTab(id, hostname, target, decision.result, decision.provider)) {
-          throw new Error("The extension couldn’t show the site notice. Close this tab or retry.");
-        }
-        return {};
-      }
-      try {
-        await permitResume(id, target);
-      } catch {
-        await setHealth("check-error", {}, id, hostname);
-        throw new Error(checkErrorMessage);
-      }
-      return {resume:target};
-    }
+    if (fromGate) return checkFromGate(sender.tab.id, sender.url);
     let active;
     if (fromPopup) {
       [active] = await chrome.tabs.query({active:true, lastFocusedWindow:true});
@@ -260,11 +305,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const onNotice = notice && address === noticePage + "#" + notice.token;
       if (message.type === "tab-status") {
         const verdict = saved[verdictKey];
-        const matched = verdict && verdict.hostname === (onNotice ? notice.hostname : host);
+        const onPrivateNotice = address === privateNoticePage && Boolean(verdict);
+        const matched = verdict && (onPrivateNotice || verdict.hostname === (onNotice ? notice.hostname : host));
         const state = host ? (onGate || pendingNavigation.has(id) ? "checking" : "unchecked") : "empty";
-        return {verdict: matched ? verdict : {state, hostname:host}, onNotice: Boolean(onNotice),
+        return {verdict: matched ? verdict : {state, hostname:host}, onNotice: Boolean(onNotice) || onPrivateNotice,
           retryToken: onNotice && notice.retry ? notice.token : null,
           lockEnabled: Boolean((await chrome.storage.local.get("settingsLock")).settingsLock)};
+      }
+      if (message.type === "check-tab") {
+        if (!host || onGate) throw Error("There’s no website to check in this tab.");
+        await checkNavigation({tabId:id, frameId:0, url:address});
+        return {};
       }
       if (!onNotice || message.token !== notice.token) throw Error("This tab has moved on.");
     }

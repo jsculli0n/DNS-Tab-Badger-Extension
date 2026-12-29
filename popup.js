@@ -12,7 +12,7 @@ const verdicts = {
   nxdomain: ["Domain not found", "A provider could not find this domain."],
   exception: ["Exception applied", "A saved exception covers this hostname."],
   checking: ["Checking this site…", "Waiting for a DNS decision."],
-  unchecked: ["No decision yet", "There’s no recorded check for this page."],
+  unchecked: ["No decision yet", "There’s no recorded check for this page. It may have been open before the extension started."],
   empty: ["No website to check", "Checks apply to public website hostnames."],
   error: ["Could not stop the site", "Close the affected tab."]
 };
@@ -38,6 +38,7 @@ function render({verdict, onNotice, retryToken:token, lockEnabled}) {
   }
   retryToken = token;
   byId("retry").hidden = !token;
+  byId("check").hidden = state !== "unchecked" || !hostname;
   byId("verdict").dataset.state = state;
   byId("context").textContent = onNotice || state === "blocked" ? "This tab · Site notice" : hostname || "This tab";
   byId("result").textContent = title;
@@ -74,13 +75,12 @@ async function refresh() {
     }
   }
 }
-byId("retry").onclick = async () => {
-  const button = byId("retry");
+async function runCheck(button, message, progress) {
   button.disabled = true;
-  setStatus(byId("feedback"), "Checking again…", "checking");
+  setStatus(byId("feedback"), progress, "checking");
   try {
-    const reply = await chrome.runtime.sendMessage({type:"retry", token:retryToken});
-    if (!reply || reply.error) throw Error(reply?.error || "Couldn’t retry the check.");
+    const reply = await chrome.runtime.sendMessage(message);
+    if (!reply || reply.error) throw Error(reply?.error || "Couldn’t complete the check.");
     await refresh();
     byId("feedback").textContent = "";
   } catch (error) {
@@ -88,7 +88,9 @@ byId("retry").onclick = async () => {
   } finally {
     button.disabled = false;
   }
-};
+}
+byId("retry").onclick = () => runCheck(byId("retry"), {type:"retry", token:retryToken}, "Checking again…");
+byId("check").onclick = () => runCheck(byId("check"), {type:"check-tab"}, "Checking this site…");
 byId("open").onclick = async () => {
   try {
     await chrome.runtime.openOptionsPage();

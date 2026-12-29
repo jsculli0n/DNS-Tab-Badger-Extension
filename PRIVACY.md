@@ -1,6 +1,6 @@
 # DNS Tab Badger privacy policy
 
-**Effective 27 November 2026**
+**Effective 29 December 2026**
 
 DNS Tab Badger checks site hostnames against family DNS filters in Chrome and Edge. It runs in your browser and sends lookups directly to the enabled DNS providers. The project operates no server that receives your browsing data. The extension has no advertising, analytics, or data sales.
 
@@ -23,7 +23,7 @@ Each provider can see the source IP address of the connection. If you connect a 
 ## Data kept in your browser
 
 - **Settings.** The extension stores your provider selections, personal DNS address and profile name, pending changes, site exceptions, and setup progress in your browser profile. If you use Settings lock, it stores a salted password verifier. It uses the password locally to create or check that verifier.
-- **Recent checks.** The browser session holds per-tab verdicts, cached DNS decisions, and retry addresses when needed. With First-visit protection on, temporary browser rules use cached approvals for the exact hostname. The extension can reuse a full approval for up to one hour, an approval with an unavailable provider for up to five minutes, and a confirmed block for up to 24 hours. Closing and restarting the browser clears this session data.
+- **Recent checks.** The browser session holds per-tab verdicts, cached DNS decisions, and retry addresses when needed. With First-visit protection on, temporary browser rules use cached approvals for the exact hostname. The extension can reuse a full approval for up to one hour, an approval with an unavailable provider for up to five minutes, and a confirmed block for up to 24 hours. If you allow the extension in private windows, checks there use the same session data. Closing and restarting the browser clears this session data.
 - **Notifications.** Desktop notifications use a general message. The site hostname is available in the browser on the notice page under **Show details**.
 
 ## Browser permissions

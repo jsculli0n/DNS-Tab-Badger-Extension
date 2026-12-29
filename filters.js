@@ -18,8 +18,8 @@ function queryProviders(filters, customProvider, hostname) {
     const unavailable = [];
     const answers = Object.fromEntries(filters.map(({name}) => [name, "pending"]));
     let ambiguous;
-    for (const {name: provider, endpoint, blockAddresses} of filters) {
-      lookup(endpoint, hostname, blockAddresses).catch(() => "unavailable").then(result => {
+    for (const {name: provider, endpoint, blockAddresses, blockHosts} of filters) {
+      lookup(endpoint, hostname, {blockAddresses, blockHosts}).catch(() => "unavailable").then(result => {
         answers[provider] = result;
         if (result === "unavailable") unavailable.push(provider);
         else providerResponded(provider);

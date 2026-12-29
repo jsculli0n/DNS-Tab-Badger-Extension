@@ -33,6 +33,7 @@ let dynamicRules = [{id: 1}];
 let sessionRules = [];
 const alarms = new Map();
 let reloaded = false;
+const badge = {};
 function updatedRules(rules, {removeRuleIds, addRules = []}) {
   return [...rules.filter(rule => !removeRuleIds.includes(rule.id)), ...addRules];
 }
@@ -41,7 +42,12 @@ globalThis.chrome = {
   runtime: {id: "test", getURL, onMessage, onInstalled: event(),
     getManifest() { return {host_permissions: resolverOrigins}; },
     reload() { reloaded = true; for (const origin of resolverOrigins) grants.add(origin); }},
-  action: {async setBadgeText() {}, async setTitle() {}},
+  action: {
+    async setBadgeText({tabId, text}) { if (tabId === tab.id) badge.text = text; },
+    async setBadgeBackgroundColor({color}) { badge.color = color; },
+    async setBadgeTextColor() {},
+    async setTitle({tabId, title}) { if (tabId === tab.id) badge.title = title; }
+  },
   permissions: {
     onRemoved: event(),
     async contains({origins}) { return origins.every(origin => grants.has(origin)); },
@@ -65,10 +71,11 @@ globalThis.chrome = {
     async create(name, {when}) { alarms.set(name, {scheduledTime: when}); },
     async clear(name) { return alarms.delete(name); }
   },
-  webNavigation: {onBeforeNavigate, onCommitted: event()},
+  webNavigation: {onBeforeNavigate, onCommitted: event(), onErrorOccurred: event()},
   tabs: {
     onRemoved: event(),
     async get() { return {...tab}; },
+    async query() { return [{...tab}]; },
     async update(id, {url}) { tab.url = url; }
   }
 };
@@ -104,6 +111,12 @@ globalThis.fetch = async (input, {signal}) => {
   const header = Buffer.from([0, 0, 0x81, nxdomain ? 0x83 : 0x80, 0, 1, 0, noAddress ? 0 : 1, 0, 0, 0, 0]);
   const address = Array.isArray(result) ? result : result === "blocked" ? [0, 0, 0, 0] : [192, 0, 2, 1];
   const answer = Buffer.from([0xc0, 12, 0, recordType, 0, 1, 0, 0, 0, 60, 0, address.length, ...address]);
+  if (result.cname) {
+    const alias = Buffer.from([0xc0, 12, 0, 5, 0, 1, 0, 0, 0, 60, 0, result.cname.length, ...result.cname]);
+    header[7] = 2;
+    return new Response(Buffer.concat([header, question, alias, Buffer.from([0xc0, 12, 0, recordType, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, 1])]),
+      {headers: {"content-type": "application/dns-message"}});
+  }
   const packet = Buffer.concat(noAddress ? [header, question] : [header, question, answer]);
   return new Response(packet, {headers: {"content-type": "application/dns-message"}});
 };
@@ -688,6 +701,139 @@ test("a saved Control D profile can switch providers after the existing wait", a
     const switched = await send("activate-change");
     assert.equal(switched.activeProvider, "nextdns");
     assert.equal(switched.pendingProvider, null);
+  } finally {
+    providerReplies.clear();
+  }
+});
+
+// Chromium drops tab badge values when a page commits.
+async function commit(url) {
+  Object.assign(badge, {text: "", title: "", color: undefined});
+  chrome.webNavigation.onCommitted.emit({tabId: tab.id, frameId: 0, url, transitionQualifiers: []});
+  await setImmediate();
+}
+
+async function useFilters(result) {
+  await local.set({settings: {endpoint: custom}, exceptions: {}});
+  await send("clear-allowed");
+  customResult = "allowed";
+  publicResult = result;
+  cloudflareResult = undefined;
+}
+
+test("the badge survives a page or notice that commits after its check", async () => {
+  await useFilters("allowed");
+  const target = "https://badge.example.org/";
+  await navigate(target);
+  await commit(target);
+  assert.equal(badge.text, "OK");
+  assert.match(badge.title, /Site allowed/);
+  const positive = badge.color;
+  await commit("https://unrelated.example.org/");
+  assert.equal(badge.text, "");
+
+  cloudflareResult = "blocked";
+  await navigate("https://badge-blocked.example.org/");
+  await commit(tab.url);
+  assert.equal(badge.text, "STOP");
+  assert.notEqual(badge.color, positive);
+});
+
+test("hostnames with underscores or edge hyphens are checked", async () => {
+  await useFilters("blocked");
+  for (const hostname of ["my_site.example.org", "-site-.example.org"]) {
+    assert.equal((await navigate(`https://${hostname}/`)).state, "blocked");
+  }
+  assert.deepEqual(await send("save-exception", {hostname: "my_site.example.org"}), {});
+  assert.equal((await navigate("https://my_site.example.org/")).state, "exception");
+  assert.match((await send("check-domain", {domain: "https://192.0.2.1/"})).error, /public website/);
+});
+
+test("an upgrade replaces the saved first-visit rule", async () => {
+  for (const origin of webOrigins) grants.add(origin);
+  dynamicRules = [{id: 1, condition: {regexFilter: "outdated"}}];
+  chrome.runtime.onInstalled.emit({reason: "update"});
+  await setImmediate();
+  assert.equal(dynamicRules.length, 1);
+  assert.match("https://my_site.example.org/", new RegExp(dynamicRules[0].condition.regexFilter));
+});
+
+test("private tabs go blank when stopped and resume without the checking page", async () => {
+  await useFilters("allowed");
+  tab.incognito = true;
+  try {
+    const target = "https://private.example.org/#part";
+    async function failGate(url) {
+      tab.url = url;
+      onBeforeNavigate.emit({url, tabId: tab.id, frameId: 0});
+      tab.url = getURL("checking.html") + "#" + url.split("#")[0];
+      chrome.webNavigation.onErrorOccurred.emit({tabId: tab.id, frameId: 0, url: tab.url});
+      for (let i = 0; i < 10; i++) await setImmediate();
+    }
+    await failGate(target);
+    assert.equal(tab.url, target);
+    const resume = sessionRules.find(rule => rule.priority === 2);
+    assert.deepEqual(resume.condition.tabIds, [tab.id]);
+    assert.equal(Object.hasOwn(resume.condition, "initiatorDomains"), false);
+
+    cloudflareResult = "blocked";
+    await failGate("https://private-blocked.example.org/");
+    assert.equal(tab.url, "about:blank#site-stopped");
+    await commit(tab.url);
+    assert.equal(badge.text, "STOP");
+    const status = await send("tab-status", {}, getURL("popup.html"));
+    assert.equal(status.verdict.state, "blocked");
+    assert.equal(status.onNotice, true);
+    assert.equal(status.retryToken, null);
+  } finally {
+    delete tab.incognito;
+  }
+});
+
+test("the popup can check a tab that was open before the extension started", async () => {
+  await useFilters("blocked");
+  tab.url = "https://already-open.example.org/";
+  await session.remove("verdict:" + tab.id);
+  const popup = getURL("popup.html");
+  assert.deepEqual((await send("tab-status", {}, popup)).verdict, {state: "unchecked", hostname: "already-open.example.org"});
+  assert.deepEqual(await send("check-tab", {}, popup), {});
+  assert.match(tab.url, /blocked\.html#/);
+  assert.match((await send("check-tab", {}, popup)).error, /no website/);
+});
+
+test("saved approvals keep recently used sites and their browser rules", async () => {
+  await useFilters("allowed");
+  const {approvalLimit} = await import("../first-visit.js");
+  for (let i = 0; i < approvalLimit; i++) await check(`site-${i}.example.org`);
+  await navigate("https://site-0.example.org/");
+  const before = new Map(sessionRules.map(rule => [rule.id, rule]));
+  await check("one-more.example.org");
+  assert.equal(hasApprovalRule("https://site-0.example.org/"), true);
+  assert.equal(hasApprovalRule("https://site-1.example.org/"), false);
+  assert.equal(hasApprovalRule("https://one-more.example.org/"), true);
+  assert.equal(sessionRules.filter(rule => before.get(rule.id) !== rule).length, 1);
+});
+
+test("an AdGuard redirect to its block page stops the visit", async () => {
+  await useFilters("allowed");
+  await send("set-dns-filters", {selection: ["adguard"]});
+  const wireName = name => [...name.split(".").flatMap(label => [label.length, ...Buffer.from(label)]), 0];
+  const compressed = [12, ...Buffer.from("family-block"), 0xc0, 18]; // Points at dns.adguard.com in the question.
+  try {
+    for (const [hostname, cname, result] of [
+      ["adult.example.org", wireName("family-block.dns.adguard.com"), "blocked"],
+      ["unsafe.example.org", wireName("standard-block.dns.adguard.com"), "blocked"],
+      ["probe.dns.adguard.com", compressed, "blocked"],
+      ["alias.example.org", wireName("cdn.example.net"), "allowed"]
+    ]) {
+      providerReplies.set("family.adguard-dns.com", {1: {cname}});
+      const decision = await check(hostname);
+      assert.equal(decision.result, result, hostname);
+      if (result === "blocked") assert.equal(decision.provider, "AdGuard Family");
+    }
+    providerReplies.clear();
+    providerReplies.set("doh.cleanbrowsing.org", {1: {cname: wireName("family-block.dns.adguard.com")}});
+    assert.equal((await check("other-provider.example.org")).result, "allowed");
   } finally {
     providerReplies.clear();
   }

@@ -204,6 +204,20 @@ settingsForm.addEventListener("submit", event => {
   void runProfileAction(message);
 });
 
+function showPrivateAccess(allowed) {
+  setStatus(element("private-window-state"), allowed ? "On" : "Not filtered", allowed ? "on" : "waiting");
+}
+chrome.extension.isAllowedIncognitoAccess().then(showPrivateAccess, () => {
+  setStatus(element("private-window-state"), "Unavailable", "unavailable");
+});
+element("open-extension-details").addEventListener("click", async () => {
+  try {
+    await chrome.tabs.create({url: "chrome://extensions/?id=" + chrome.runtime.id});
+  } catch {
+    setStatus(element("private-window-feedback"), "Open your browser’s extensions page and choose Details for DNS Tab Badger.", "error");
+  }
+});
+
 element("test").addEventListener("click", async event => {
   const button = event.currentTarget;
   const feedback = element("notification-feedback");
