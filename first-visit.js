@@ -4,6 +4,8 @@ const gateId = 1;
 const approvalPriority = 3;
 export const approvalLimit = 128;
 export const approvalExpiryAlarm = "first-visit-approval-expiry";
+// Rules for embedded pages, kept clear of approvals and tab-based resume rules.
+export const embedRuleIds = [2_000_000_001, 2_000_000_002];
 const resolverOrigins = chrome.runtime.getManifest().host_permissions;
 export const gatePage = chrome.runtime.getURL("checking.html");
 export const webOrigins = ["http://*/*", "https://*/*"];
@@ -27,7 +29,14 @@ async function grantedWebOrigins() {
 
 export async function gateStatus() {
   const [hasRule, origins] = await Promise.all([hasGateRule(), grantedWebOrigins()]);
-  return {enabled: hasRule && origins.length === webOrigins.length, websiteAccess: origins.length > 0};
+  const enabled = hasRule && origins.length === webOrigins.length;
+  return {enabled, releasable: !enabled && origins.length > 0 && !await accessInUse()};
+}
+
+// Strict search, YouTube Restricted Mode and embedded page checks share the website access.
+async function accessInUse() {
+  const {protections = {}} = await chrome.storage.local.get("protections");
+  return Object.values(protections).includes(true);
 }
 
 export async function gateEnabled() {
@@ -35,6 +44,7 @@ export async function gateEnabled() {
 }
 
 async function releaseWebAccess() {
+  if (await accessInUse()) return;
   try {
     const origins = await grantedWebOrigins();
     if (!origins.length) return;
@@ -48,7 +58,7 @@ async function releaseWebAccess() {
 
 async function turnOffGate() {
   await dnr.updateDynamicRules({removeRuleIds:[gateId]});
-  const rules = await dnr.getSessionRules();
+  const rules = (await dnr.getSessionRules()).filter(({id}) => !embedRuleIds.includes(id));
   if (rules.length) await dnr.updateSessionRules({removeRuleIds:rules.map(rule => rule.id)});
   await chrome.alarms.clear(approvalExpiryAlarm);
   const hadResolverAccess = await chrome.permissions.contains({origins: resolverOrigins});
@@ -84,6 +94,10 @@ export function cleanDisabledGate({upgrade = false} = {}) {
       await turnOffGate();
     }
   });
+}
+
+export function releaseUnusedAccess() {
+  return updateRules(async () => await gateEnabled() ? false : turnOffGate());
 }
 
 export function toggleGate(enabled) {

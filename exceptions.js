@@ -1,12 +1,13 @@
 import {siteHostname} from "./dns.js";
+import {hasLapsed, waitMs} from "./pending-changes.js";
 
-const waitMs = 24 * 60 * 60 * 1000;
 const storageKeys = ["exceptions", "pendingExceptions", "exceptionDelay"];
 let writes = Promise.resolve();
 
 export async function exceptionSettings() {
   const {exceptions = {}, pendingExceptions = {}, exceptionDelay = {enabled: false}} =
     await chrome.storage.local.get(storageKeys);
+  if (hasLapsed(exceptionDelay.disableAvailableAt)) delete exceptionDelay.disableAvailableAt;
   return {exceptions, pendingExceptions, exceptionDelay};
 }
 
@@ -90,7 +91,7 @@ export function updateExceptionDelay(action) {
         settings.exceptionDelay = {enabled: true};
         break;
       case "request-disable":
-        if (!exceptionDelay.enabled) throw new Error("The exception delay is already off.");
+        if (!exceptionDelay.enabled) throw new Error("Commitment mode is already off.");
         exceptionDelay.disableAvailableAt ??= Date.now() + waitMs;
         break;
       case "cancel-disable":
@@ -98,12 +99,12 @@ export function updateExceptionDelay(action) {
         break;
       case "confirm-disable":
         if (!Number.isFinite(exceptionDelay.disableAvailableAt) || Date.now() < exceptionDelay.disableAvailableAt) {
-          throw new Error("The 24-hour wait to turn off the exception delay is still in progress.");
+          throw new Error("The 24-hour wait to turn off Commitment mode is still in progress.");
         }
         settings.exceptionDelay = {enabled: false};
         break;
       default:
-        throw new Error("Unknown exception delay action.");
+        throw new Error("Unknown Commitment mode action.");
     }
     return settings.exceptionDelay;
   });

@@ -22,10 +22,36 @@ In the toolbar popup, choose **Open settings**. The **Protection checklist** sho
 
 1. Turn on **First-visit protection** to check ordinary links before the page loads.
 2. If public filters are often unreachable, connect a personal DNS profile you can reach and enable the categories you want to block in the provider’s dashboard.
-3. Set a **Settings lock** password to protect changes to your filters, site exceptions, and first-visit protection. Someone you trust can keep the password for your own browser. A parent or caregiver can keep it for a family browser.
-4. Open **Help & checks** to preview the block notice. On a block, **Leave this site** opens a new tab page and **Close tab** exits directly. **Show details** reveals the hostname.
+3. Choose the optional protections that suit you: **Strict search**, **Embedded pages**, **YouTube Restricted Mode** and **Commitment mode**.
+4. Under **Blocked sites**, add sites you want to avoid and write your own block page.
+5. Set a **Settings lock** password to protect changes to your filters, site exceptions, and first-visit protection. Someone you trust can keep the password for your own browser. A parent or caregiver can keep it for a family browser.
+6. Open **Help & checks** to preview the block notice. On a block, **Leave this site** opens a new tab page and **Close tab** exits directly. **Show details** reveals the hostname.
 
 Apply these settings in each browser profile your family uses. Settings unlock for the current settings tab until you close or reload it. Anyone who controls the browser can disable the extension or clear its data.
+
+### Optional protections
+
+Each of these is off until you turn it on. Turning one on applies right away. Turning it off takes 24 hours: request it, wait, and confirm. A request that nobody confirms within the following 24 hours lapses.
+
+| Protection | What it does |
+| --- | --- |
+| First-visit protection | Checks ordinary links before the page loads |
+| Strict search | Forces strict SafeSearch on Google, Bing, Yahoo, DuckDuckGo and Brave Search. Other search engines are not covered |
+| Embedded pages | Checks pages and players embedded inside other sites. The first time a blocked page is embedded, part of it can appear before the check finishes. Images and videos hosted directly on an allowed page are not checked |
+| YouTube Restricted Mode | Asks YouTube for its strictest mode, which also hides many harmless videos |
+| Commitment mode | Adds the 24-hour wait to new or wider exceptions, turning off a DNS filter, and removing the settings password |
+
+All except Commitment mode need the optional website permission. The extension releases it when no protection uses it.
+
+### Blocked sites and your block page
+
+Sites on your block list are blocked right away with all their subdomains, and removing one takes 24 hours. The list wins over exceptions and works without a DNS lookup. With **Embedded pages** on, listed sites are also stopped inside other pages.
+
+The block page can show your own message, a one-minute pause, someone to contact, and a better place to go. These stay in your browser and are visible to anyone who uses it.
+
+### What it cannot prevent
+
+Another browser, browser profile, app or device is not covered. Anyone who controls the browser can remove the extension or its website access. The filters work on whole hostnames, so they cannot pick out explicit posts on a mixed site. Keep network filtering in place where you can.
 
 ### Private windows
 
@@ -46,7 +72,7 @@ A tab that was open before the extension started has no badge. Open the popup an
 
 ## DNS providers
 
-Choose your public providers in **Protection > Your DNS filters**. Keep at least four enabled. Changes clear saved checks and are covered by Settings lock.
+Choose your public providers in **Protection > Your DNS filters**. Keep at least four enabled. Changes clear saved checks and are covered by Settings lock. In Commitment mode, turning a filter off takes 24 hours.
 
 | Always enabled | Choose at least one |
 | --- | --- |
@@ -77,9 +103,9 @@ Public filters that fail or time out appear as unavailable. Your connected perso
 
 With **First-visit protection** and its optional website permission enabled, a hostname with a saved DNS approval loads directly. Other ordinary top-level HTTP and HTTPS GET visits wait on a local checking page for a decision. Redirects to a different hostname use that hostname's own decision. POST forms keep the usual navigation check and their contents are never replayed. With the option off, a page may begin loading during its check.
 
-Filtering works at hostname level. First-visit protection excludes browser-internal pages, private hostnames, IP addresses, and embedded content. Requests served by a site's service worker can also fall outside the browser's request rules.
+Filtering works at hostname level. First-visit protection excludes browser-internal pages, private hostnames, IP addresses, and embedded content. **Embedded pages** checks embedded pages separately. Requests served by a site's service worker can also fall outside the browser's request rules.
 
-Turning off First-visit protection releases its optional website access. If Chrome or Edge drops the resolver grants as well, the extension reloads to restore them. A reload clears saved checks and locks any unlocked settings tab. The browser may remember your consent when you turn the option back on.
+Turning off First-visit protection releases its optional website access unless another protection uses it. If Chrome or Edge drops the resolver grants as well, the extension reloads to restore them. A reload clears saved checks and locks any unlocked settings tab. The browser may remember your consent when you turn the option back on.
 
 ### Saved checks
 
@@ -92,7 +118,7 @@ Turning off First-visit protection releases its optional website access. If Chro
 
 Under **Exceptions**, add a hostname by itself or include its subdomains. Exceptions apply across personal DNS profiles in the installation. Network DNS still applies, and manual checks still ask the enabled providers.
 
-Turn on **Delay new exceptions** to wait 24 hours before applying a new or broader exception. In **Pending exceptions**, select **Apply** once it is ready or cancel at any time. Existing exceptions keep their scope during that wait. You can narrow or remove them immediately. To disable the delay, request the change, wait 24 hours, and confirm. Pending requests keep their original deadlines across browser restarts.
+Turn on **Commitment mode** under **Protection** to wait 24 hours before applying a new or broader exception. In **Pending exceptions**, select **Apply** once it is ready or cancel at any time. Existing exceptions keep their scope during that wait. You can narrow or remove them immediately. Pending requests keep their original deadlines across browser restarts.
 
 ## Privacy and support
 

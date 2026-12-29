@@ -1,6 +1,11 @@
-import {approvalExpiryAlarm, gatePage, gateEnabled, gateStatus, toggleGate, cleanDisabledGate, permitResume, clearResume} from "./first-visit.js";
+import {blockListLabel, blockListStatus, matchingBlock, updateBlockList} from "./block-list.js";
+import {saveBlockPage} from "./block-page.js";
+import {checkEmbed, clearEmbedDecisions, syncEmbedRules} from "./embeds.js";
+import {changeProtection, cleanUpAfterUpdate, protectionStatus, syncRulesets} from "./protections.js";
+import {cancelChange, finishChange, pendingChange, readyChange, requestChange} from "./pending-changes.js";
+import {approvalExpiryAlarm, gatePage, gateEnabled, cleanDisabledGate, permitResume, clearResume} from "./first-visit.js";
 import {settingsAccess} from "./settings-lock.js";
-import {matchingException, updateException, updateExceptionDelay} from "./exceptions.js";
+import {exceptionSettings, matchingException, updateException} from "./exceptions.js";
 import {cacheSummary, clearAllowed, refreshApprovalRules} from "./allowed-cache.js";
 import {checkFilters} from "./filters.js";
 import {extraFilterKey, extraFilters, validateExtraFilters} from "./providers.js";
@@ -9,12 +14,14 @@ import {profileStatus, updateProfile} from "./profiles.js";
 
 chrome.runtime.onInstalled.addListener(({reason}) => {
   if (reason === "install") void chrome.tabs.create({url: chrome.runtime.getURL("setup.html")});
-  if (reason === "update") void cleanDisabledGate({upgrade: true}).catch(() => {});
+  if (reason === "update") void cleanUpAfterUpdate().catch(() => {});
 });
 chrome.alarms.onAlarm.addListener(({name}) => {
   if (name === approvalExpiryAlarm) void refreshApprovalRules().catch(() => {});
 });
 void refreshApprovalRules().catch(() => {});
+void syncRulesets().catch(() => {});
+void syncEmbedRules().catch(() => {});
 
 const pendingNavigation = new Map();
 const profileActions = new Set([
@@ -98,19 +105,22 @@ function recordDecision(decision, tabId, hostname) {
 }
 
 async function sitePolicy(hostname) {
-  const {settings, exceptions, [extraFilterKey]: selected} =
-    await chrome.storage.local.get(["settings", "exceptions", extraFilterKey]);
-  return {endpoint: settings?.endpoint, rule: matchingException(exceptions, hostname), selection: extraFilters(selected)};
+  const {settings, exceptions, blockedSites, [extraFilterKey]: selected} =
+    await chrome.storage.local.get(["settings", "exceptions", "blockedSites", extraFilterKey]);
+  return {endpoint: settings?.endpoint, block: matchingBlock(blockedSites, hostname), rule: matchingException(exceptions, hostname), selection: extraFilters(selected)};
 }
+
+// Your own block list wins over an exception and needs no DNS lookup.
+const listBlock = {result: "blocked", provider: blockListLabel};
 
 async function checkWithPolicy(hostname, tabIsCurrent, fresh) {
   let policy = await sitePolicy(hostname);
   while (await tabIsCurrent()) {
-    const {endpoint, rule, selection} = policy;
-    const decision = rule ? {result: "allowed", rule} : await checkFilters(endpoint, hostname, {fresh, selection});
+    const {endpoint, block, rule, selection} = policy;
+    const decision = block ? listBlock : rule ? {result: "allowed", rule} : await checkFilters(endpoint, hostname, {fresh, selection});
     if (!await tabIsCurrent()) return null;
     policy = await sitePolicy(hostname);
-    if (policy.endpoint === endpoint && policy.rule === rule && policy.selection.join() === selection.join()) return decision;
+    if (policy.endpoint === endpoint && policy.block === block && policy.rule === rule && policy.selection.join() === selection.join()) return decision;
   }
   return null;
 }
@@ -212,7 +222,7 @@ function check(details) {
 // through the local gate without sending it to DNS or writing it to disk.
 const fragments = new Map();
 chrome.webNavigation.onBeforeNavigate.addListener(details => {
-  if (details.frameId !== 0) return;
+  if (details.frameId !== 0) return void checkEmbed(details).catch(() => {});
   const {tabId,url} = details;
   if (url.startsWith(gatePage + "#")) return;
   fragments.delete(tabId);
@@ -220,7 +230,7 @@ chrome.webNavigation.onBeforeNavigate.addListener(details => {
   check(details);
 });
 chrome.webNavigation.onCommitted.addListener(details => {
-  if (details.frameId !== 0) return;
+  if (details.frameId !== 0) return void checkEmbed(details).catch(() => {});
   void clearResume(details.tabId).catch(() => {});
   if (details.url.startsWith(gatePage + "#")) {
     pendingNavigation.delete(details.tabId);
@@ -270,6 +280,51 @@ async function checkFromGate(id, address, options) {
     throw new Error(checkErrorMessage);
   }
   return {resume:target};
+}
+
+async function clearChecks() {
+  await clearAllowed();
+  await clearEmbedDecisions();
+}
+
+async function filterStatus() {
+  const {[extraFilterKey]: selected} = await chrome.storage.local.get(extraFilterKey);
+  return {selection: extraFilters(selected), pending: await pendingChange("filters")};
+}
+
+async function applyFilters(selection) {
+  if (selection.join() === (await filterStatus()).selection.join()) return;
+  await chrome.storage.local.set({[extraFilterKey]: selection});
+  await clearChecks();
+  await setHealth("ready");
+}
+
+// In Commitment mode an added filter applies now and a removed one waits.
+async function changeFilters(requested) {
+  const wanted = validateExtraFilters(requested);
+  const {selection: current, pending} = await filterStatus();
+  const remove = current.filter(id => !wanted.includes(id));
+  const {exceptionDelay} = await exceptionSettings();
+  if (!remove.length || !exceptionDelay.enabled) {
+    await applyFilters(wanted);
+    if (pending && !exceptionDelay.enabled) await cancelChange("filters");
+    return filterStatus();
+  }
+  if (pending && pending.remove.join() !== remove.join()) {
+    throw new Error("Cancel the pending filter change before requesting another.");
+  }
+  await applyFilters(validateExtraFilters([...current, ...wanted.filter(id => !current.includes(id))]));
+  await requestChange("filters", {remove});
+  return filterStatus();
+}
+
+// Tabs already showing a newly listed site are stopped too.
+async function stopListedTabs() {
+  const {blockedSites} = await chrome.storage.local.get("blockedSites");
+  for (const {id, url} of await chrome.tabs.query({})) {
+    const hostname = siteHostname(url);
+    if (hostname && matchingBlock(blockedSites, hostname)) check({tabId: id, frameId: 0, url});
+  }
 }
 
 let settingsQueue = Promise.resolve();
@@ -348,36 +403,49 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     if (fromSettings) {
       const access = await settingsAccess(message.type, message.password, sender.documentId);
-      if (message.type === "first-visit-status") return gateStatus();
-      if (message.type === "set-first-visit") {
-        const status = await toggleGate(message.enabled === true);
-        if (status.enabled) await refreshApprovalRules().catch(() => {});
+      if (message.type === "protection-status") return protectionStatus();
+      if (message.type === "change-protection") {
+        const status = await changeProtection(message.name, message.action);
+        if (message.name === "firstVisit" && status.firstVisit.enabled) await refreshApprovalRules().catch(() => {});
+        if (message.name === "embeds") await syncEmbedRules();
         return status;
       }
-      if (message.type === "set-exception-delay") return updateExceptionDelay(message.action);
-      if (message.type === "set-dns-filters") {
-        const selection = validateExtraFilters(message.selection);
-        const current = extraFilters((await chrome.storage.local.get(extraFilterKey))[extraFilterKey]);
-        if (current.join() !== selection.join()) {
-          await chrome.storage.local.set({[extraFilterKey]: selection});
-          await clearAllowed();
-          await setHealth("ready");
-        }
-        return {selection};
+      if (message.type === "block-list") return blockListStatus();
+      if (message.type === "change-block-list") {
+        const status = await updateBlockList(message.action, message.hostname);
+        await Promise.all([refreshApprovalRules(), syncEmbedRules()]);
+        if (message.action === "add") await stopListedTabs();
+        return status;
+      }
+      if (message.type === "save-block-page") return saveBlockPage(message.settings);
+      if (message.type === "filter-status") return filterStatus();
+      if (message.type === "set-dns-filters") return changeFilters(message.selection);
+      if (message.type === "confirm-filters") {
+        const {remove} = await readyChange("filters");
+        const {selection} = await filterStatus();
+        await applyFilters(validateExtraFilters(selection.filter(id => !remove.includes(id))));
+        await finishChange("filters");
+        return filterStatus();
+      }
+      if (message.type === "cancel-filters") {
+        await cancelChange("filters");
+        return filterStatus();
       }
       if (["save-exception", "remove-exception", "activate-exception", "cancel-exception"].includes(message.type)) {
-        return updateException(message.type, message.hostname, message.includeSubdomains);
+        const result = await updateException(message.type, message.hostname, message.includeSubdomains);
+        await syncEmbedRules();
+        return result;
       }
-      if (["lock-status","unlock","enable-lock","lock-now","disable-lock"].includes(message.type)) return access;
+      if (["lock-status","unlock","enable-lock","lock-now","disable-lock","keep-lock"].includes(message.type)) return access;
     }
     if (message.type === "cache-summary") return cacheSummary();
     if (message.type === "clear-allowed") {
-      await clearAllowed();
+      await clearChecks();
       return {};
     }
     if (profileActions.has(message.type)) {
       const data = await updateProfile(message);
-      if (["setup-profile", "activate-change"].includes(message.type)) await clearAllowed();
+      if (["setup-profile", "activate-change"].includes(message.type)) await clearChecks();
       if (["setup-profile", "activate-change"].includes(message.type)) await setHealth("ready");
       return data;
     }
@@ -389,7 +457,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "check-domain") {
       const hostname = siteHostname(message.domain);
       if (!hostname) throw new Error("Enter a public website domain.");
-      const {endpoint, selection} = await sitePolicy(hostname);
+      const {endpoint, block, selection} = await sitePolicy(hostname);
+      if (block) return listBlock;
       return checkFilters(endpoint, hostname, {selection});
     }
     throw new Error("Unknown request.");

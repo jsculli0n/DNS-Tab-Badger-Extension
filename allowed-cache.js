@@ -1,3 +1,4 @@
+import {matchingBlock} from "./block-list.js";
 import {siteHostname} from "./dns.js";
 import {approvalLimit, syncApprovalRules} from "./first-visit.js";
 import {extraFilterKey, extraFilters} from "./providers.js";
@@ -34,14 +35,15 @@ const ready = chrome.storage.session.get(storageKey).then(data => {
 export async function refreshApprovalRules() {
   await ready;
   return syncApprovalRules(async () => {
-    const {settings, [extraFilterKey]: selected} = await chrome.storage.local.get(["settings", extraFilterKey]);
+    const {settings, blockedSites, [extraFilterKey]: selected} =
+      await chrome.storage.local.get(["settings", "blockedSites", extraFilterKey]);
     const endpoint = settings?.endpoint || "";
     const selection = JSON.stringify(extraFilters(selected));
     return [...entries].flatMap(([key, {result, until}]) => {
       if (result !== "allowed" || until <= Date.now() || !key.startsWith("[")) return [];
       const [cachedEndpoint, hostname, extras] = JSON.parse(key);
       if (cachedEndpoint !== endpoint || JSON.stringify(extras) !== selection ||
-          siteHostname("https://" + hostname) !== hostname) return [];
+          siteHostname("https://" + hostname) !== hostname || matchingBlock(blockedSites, hostname)) return [];
       return [{hostname, until}];
     });
   });

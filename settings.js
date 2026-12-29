@@ -1,7 +1,8 @@
 import {exceptionHostname, exceptionSettings} from "./exceptions.js";
 import {siteHostname} from "./dns.js";
 import {extraFilterKey, extraFilters, isPersonalProviderLabel, personalProviders, publicFilters} from "./providers.js";
-import {answerLabel, renderAnswers, setStatus} from "./result-view.js";
+import {answerLabel, formatTime, renderAnswers, send, setStatus} from "./result-view.js";
+import {waitText} from "./settings-protections.js";
 
 const element = id => document.getElementById(id);
 const domainResult = element("domain-result");
@@ -34,13 +35,6 @@ let formAction;
 let profileBusy = false;
 let readyTimer;
 let exceptionTimer;
-
-async function send(message) {
-  const response = await chrome.runtime.sendMessage(message);
-  if (!response) throw new Error("The extension did not respond. Reopen this panel and try again.");
-  if (response.error) throw new Error(response.error);
-  return response;
-}
 
 element("installed-version").textContent = "Installed version " + chrome.runtime.getManifest().version;
 
@@ -95,10 +89,6 @@ for (const button of navigation) {
 element("cache-details").addEventListener("toggle", event => {
   if (event.currentTarget.open) void refreshCacheSummary();
 });
-
-function formatTime(time) {
-  return new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
-}
 
 function displayProfileCheck(configured, verifiedAt) {
   const text = configured ? verifiedAt ? "Connected" : "Check needed" : "Optional";
@@ -287,6 +277,8 @@ const saveFilters = element("save-filters");
 const filterStatus = element("filter-selection-status");
 const filterFeedback = element("filter-feedback");
 let currentFilters;
+let pendingFilters;
+let filterTimer;
 let filtersSaving = false;
 let lastHealth;
 
@@ -330,8 +322,18 @@ function updateFilterForm() {
   }
 }
 
-function renderFilterSettings(value) {
-  currentFilters = extraFilters(value);
+function renderFilterSettings({selection, pending}) {
+  currentFilters = extraFilters(selection);
+  pendingFilters = pending;
+  clearTimeout(filterTimer);
+  if (pending) {
+    const next = Date.now() < pending.availableAt ? pending.availableAt : pending.availableAt + 24 * 60 * 60 * 1000;
+    filterTimer = setTimeout(() => void loadFilters().catch(() => {}), next - Date.now() + 50);
+  }
+  const names = publicFilters.filter(({id}) => pending?.remove.includes(id)).map(({name}) => name).join(", ");
+  setStatus(element("filter-wait"), pending ? `${names}: ${waitText(pending, "turn this off")}` : "", "waiting");
+  element("filter-wait-actions").hidden = !pending;
+  element("confirm-filters").hidden = !pending || Date.now() < pending.availableAt;
   for (const {id, required, input} of filterInputs) input.checked = required || currentFilters.includes(id);
   filterOptions.disabled = filtersSaving;
   updateFilterForm();
@@ -341,17 +343,22 @@ filterOptions.addEventListener("change", () => {
   filterFeedback.textContent = "";
   updateFilterForm();
 });
-filterSettings.addEventListener("submit", async event => {
+filterSettings.addEventListener("submit", event => {
   event.preventDefault();
-  if (saveFilters.disabled) return;
+  if (!saveFilters.disabled) void saveFilterChange({type: "set-dns-filters", selection: selectedFilters()});
+});
+element("confirm-filters").onclick = () => void saveFilterChange({type: "confirm-filters"});
+element("cancel-filters").onclick = () => void saveFilterChange({type: "cancel-filters"});
+async function saveFilterChange(message) {
   filtersSaving = true;
   filterOptions.disabled = true;
   saveFilters.disabled = true;
   setStatus(filterFeedback, "Saving filters…", "checking");
   try {
-    const {selection} = await send({type: "set-dns-filters", selection: selectedFilters()});
-    renderFilterSettings(selection);
-    setStatus(filterFeedback, "DNS filters saved. New visits use the selected filters.", "ok");
+    renderFilterSettings(await send(message));
+    setStatus(filterFeedback, message.type === "cancel-filters" ? "Request cancelled. The filter stays on."
+      : pendingFilters ? "DNS filters saved. Turning a filter off takes 24 hours in Commitment mode."
+      : "DNS filters saved. New visits use the selected filters.", "ok");
   } catch (error) {
     setStatus(filterFeedback, error.message, "error");
   } finally {
@@ -359,9 +366,11 @@ filterSettings.addEventListener("submit", async event => {
     filterOptions.disabled = false;
     updateFilterForm();
   }
-});
+}
 
-chrome.storage.local.get(extraFilterKey).then(data => renderFilterSettings(data[extraFilterKey]), () => {
+const loadFilters = () => send({type: "filter-status"}).then(renderFilterSettings);
+window.addEventListener("focus", () => { if (pendingFilters) void loadFilters().catch(() => {}); });
+loadFilters().catch(() => {
   setStatus(filterFeedback, "Couldn’t load DNS filters. Reopen settings to try again.", "error");
   filterStatus.textContent = "";
 });
@@ -380,7 +389,7 @@ function showHealth(health) {
 chrome.storage.session.get("health").then(({health}) => showHealth(health));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && changes.health) showHealth(changes.health.newValue);
-  if (area === "local" && changes[extraFilterKey]) renderFilterSettings(changes[extraFilterKey].newValue);
+  if (area === "local" && (changes[extraFilterKey] || changes.pendingChanges) && !filtersSaving) void loadFilters().catch(() => {});
   if (area === "local" && changes.settings) {
     const settings = changes.settings.newValue;
     displayProfileCheck(Boolean(settings?.endpoint), settings?.verifiedAt);
@@ -404,8 +413,6 @@ element("clear-allowed").addEventListener("click", async event => {
 
 
 const exceptionDialog = element("exception-dialog");
-const delayButton = element("toggle-exception-delay");
-const cancelDisableButton = element("cancel-delay-disable");
 const exceptionFeedback = element("exception-feedback");
 const savedExceptionFeedback = element("saved-exception-feedback");
 const pendingExceptionFeedback = element("pending-exception-feedback");
@@ -437,17 +444,6 @@ async function exceptionAction(type, hostname, {includeSubdomains = false, feedb
       "activate-exception": "Exception applied.",
       "cancel-exception": "Exception request cancelled."
     }[type], "ok");
-  } catch (error) {
-    setStatus(feedback, error.message, "error");
-  }
-}
-
-async function changeExceptionDelay(action) {
-  const feedback = element("exception-delay-feedback");
-  setStatus(feedback, "Saving change…", "checking");
-  try {
-    await send({type: "set-exception-delay", action});
-    feedback.textContent = "";
   } catch (error) {
     setStatus(feedback, error.message, "error");
   }
@@ -489,21 +485,6 @@ function editException(hostname, entry) {
   if (!entry.active) element("exception-form").requestSubmit();
 }
 
-function renderExceptionDelay({enabled, disableAvailableAt}, now) {
-  const pending = Number.isFinite(disableAvailableAt);
-  const ready = pending && now >= disableAvailableAt;
-  const action = !enabled ? "enable" : ready ? "confirm-disable" : "request-disable";
-  delayButton.textContent = !enabled ? "Turn on delay" : ready ? "Confirm turning off delay" : "Request to turn off delay";
-  delayButton.disabled = pending && !ready;
-  delayButton.onclick = () => void changeExceptionDelay(action);
-  cancelDisableButton.hidden = !pending;
-  setStatus(element("exception-delay-status"), enabled ? "On" : "Off", pending ? "waiting" : enabled ? "on" : "ready");
-  const detail = pending ? ready ? "The wait is over. Confirm to turn the delay off."
-    : `You can turn the delay off after ${formatTime(disableAvailableAt)}.` : "";
-  setStatus(element("exception-delay-detail"), detail, "waiting");
-}
-cancelDisableButton.onclick = () => void changeExceptionDelay("cancel-disable");
-
 async function renderExceptions() {
   const revision = ++exceptionsRevision;
   clearTimeout(exceptionTimer);
@@ -515,9 +496,8 @@ async function renderExceptions() {
     return;
   }
   if (revision !== exceptionsRevision || element("exceptions").hidden) return;
-  const {exceptions, pendingExceptions, exceptionDelay} = data;
+  const {exceptions, pendingExceptions} = data;
   const now = Date.now();
-  renderExceptionDelay(exceptionDelay, now);
   const list = element("exception-list");
   const pendingList = element("pending-exception-list");
   const focused = document.activeElement;
@@ -525,7 +505,7 @@ async function renderExceptions() {
   const focusLabel = focusedList && focused.getAttribute("aria-label");
   list.replaceChildren();
   pendingList.replaceChildren();
-  const deadline = [exceptionDelay.disableAvailableAt];
+  const deadline = [];
   for (const host of Object.keys(exceptions).sort()) {
     const entry = exceptions[host];
     if (!entry.active && pendingExceptions[host]) continue;
@@ -558,7 +538,7 @@ async function renderExceptions() {
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes.exceptions || changes.pendingExceptions || changes.exceptionDelay) &&
+  if (area === "local" && (changes.exceptions || changes.pendingExceptions) &&
       !element("exceptions").hidden) void renderExceptions();
 });
 exceptionDialog.addEventListener("submit", event => {
@@ -575,7 +555,7 @@ element("exception-form").addEventListener("submit", event => {
     const host = exceptionHostname(element("exception-host").value);
     const includeSubdomains = element("exception-scope").value === "subdomains";
     const scope = includeSubdomains ? host + " and every subdomain below it" : host + " only";
-    element("exception-prompt").textContent = `This exception covers ${scope}. If the delay is on, new or wider exceptions take 24 hours before you can apply them.`;
+    element("exception-prompt").textContent = `This exception covers ${scope}. In Commitment mode, new or wider exceptions take 24 hours before you can apply them.`;
     exceptionDraft = {hostname: host, includeSubdomains};
     exceptionDialog.showModal();
   } catch (error) {
@@ -593,69 +573,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 openView("overview");
 
-const gateButton = element("toggle-gate");
-const releaseButton = element("release-web-access");
-let firstVisitEnabled = false;
-let changingGate = false;
-let gateStatusRevision = 0;
-function displayGate({enabled, websiteAccess}) {
-  firstVisitEnabled = enabled;
-  setStatus(element("first-visit-state"), enabled ? "On" : websiteAccess ? "Off · Access granted" : "Off",
-    enabled ? "on" : websiteAccess ? "waiting" : "ready");
-  gateButton.textContent = enabled ? "Turn off first-visit protection" : "Turn on first-visit protection";
-  releaseButton.hidden = enabled || !websiteAccess;
-  gateButton.disabled = changingGate;
-}
-async function changeGate(enabled) {
-  if (changingGate) return;
-  changingGate = true;
-  gateStatusRevision++;
-  gateButton.disabled = true;
-  releaseButton.disabled = true;
-  const feedback = element("gate-status");
-  setStatus(feedback, enabled ? "Requesting website access…" : "Turning off First-visit protection…", "checking");
-  let reloading = false;
-  try {
-    if (enabled && !await chrome.permissions.request({origins:["http://*/*","https://*/*"]})) {
-      throw Error("Website access was declined. First-visit protection is off.");
-    }
-    const state = await send({type:"set-first-visit", enabled});
-    displayGate(state);
-    reloading = state.reloading === true;
-    setStatus(feedback, reloading ? "First-visit protection is off. Refreshing DNS access…" :
-      enabled ? "First-visit protection is on." : "First-visit protection is off.", reloading ? "checking" : "ok");
-    if (reloading) setTimeout(() => location.reload(), 750);
-  } catch (error) {
-    const state = await send({type:"first-visit-status"}).catch(() => null);
-    if (state) displayGate(state);
-    setStatus(feedback, error.message, "error");
-  } finally {
-    if (!reloading) {
-      changingGate = false;
-      gateButton.disabled = false;
-      releaseButton.disabled = false;
-    }
-  }
-}
-gateButton.onclick = () => void changeGate(!firstVisitEnabled);
-releaseButton.onclick = () => void changeGate(false);
-
-async function refreshGate() {
-  if (changingGate) return;
-  const revision = ++gateStatusRevision;
-  try {
-    const state = await send({type:"first-visit-status"});
-    if (revision === gateStatusRevision) displayGate(state);
-  } catch (error) {
-    if (revision !== gateStatusRevision) return;
-    setStatus(element("first-visit-state"), "Unavailable", "unavailable");
-    setStatus(element("gate-status"), error.message, "error");
-  }
-}
-chrome.permissions.onAdded.addListener(() => void refreshGate());
-chrome.permissions.onRemoved.addListener(() => void refreshGate());
 window.addEventListener("focus", () => {
-  void refreshGate();
   if (!element("exceptions").hidden) void renderExceptions();
 });
-void refreshGate();

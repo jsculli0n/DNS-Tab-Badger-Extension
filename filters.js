@@ -4,11 +4,16 @@ import {extraFilters, personalProviderLabel, publicFilters} from "./providers.js
 
 export function checkFilters(customEndpoint, hostname, {fresh = true, selection} = {}) {
   const extras = extraFilters(selection);
+  const key = JSON.stringify([customEndpoint || "", hostname, extras]);
+  return checkSite(key, fresh, () => queryFilters(customEndpoint, hostname, extras));
+}
+
+// Asks the enabled providers without reading or saving a decision.
+export function queryFilters(customEndpoint, hostname, extras) {
   const filters = publicFilters.filter(({id, required}) => required || extras.includes(id));
   const customProvider = personalProviderLabel(customEndpoint) || (customEndpoint ? "Personal DNS" : "");
   if (customEndpoint) filters.unshift({name: customProvider, endpoint: customEndpoint});
-  const key = JSON.stringify([customEndpoint || "", hostname, extras]);
-  return checkSite(key, fresh, () => queryProviders(filters, customProvider, hostname));
+  return queryProviders(filters, customProvider, hostname);
 }
 
 function queryProviders(filters, customProvider, hostname) {
