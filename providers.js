@@ -1,4 +1,5 @@
-export const extraFilterKey = "extraDnsFilters";
+export const filterKey = "extraDnsFilters";
+export const minimumFilters = 3;
 
 export const personalProviders = {
   controld: {
@@ -65,44 +66,50 @@ export function isPersonalProviderLabel(label) {
 }
 
 export const publicFilters = [
-  {id: "controld", name: "Control D Family Friendly", endpoint: "https://freedns.controld.com/family"},
-  {id: "cleanbrowsing", name: "CleanBrowsing Family", endpoint: "https://doh.cleanbrowsing.org/doh/family-filter/", required: true},
-  {id: "cloudflare", name: "Cloudflare Families", endpoint: "https://family.cloudflare-dns.com/dns-query", required: true},
+  {id: "controld", name: "Control D Family Friendly", blocks: "Also blocks malware, ads, trackers, drugs and alcohol", endpoint: "https://freedns.controld.com/family"},
+  {id: "cleanbrowsing", name: "CleanBrowsing Family", blocks: "Also blocks proxies, VPNs and mixed sites such as Reddit", endpoint: "https://doh.cleanbrowsing.org/doh/family-filter/"},
+  {id: "cloudflare", name: "Cloudflare Families", blocks: "Also blocks malware", endpoint: "https://family.cloudflare-dns.com/dns-query"},
   {
-    id: "adguard", name: "AdGuard Family", endpoint: "https://family.adguard-dns.com/dns-query",
+    id: "adguard", name: "AdGuard Family", blocks: "Also blocks ads, trackers and phishing", endpoint: "https://family.adguard-dns.com/dns-query",
     // AdGuard answers adult and dangerous sites with a CNAME to these block pages
     // (AdGuardDNS config.dist.yaml, adult_blocking and safe_browsing).
     blockHosts: ["family-block.dns.adguard.com", "standard-block.dns.adguard.com"]
   },
   {
-    id: "familyshield", name: "Cisco OpenDNS FamilyShield", endpoint: "https://familyshield.opendns.com/dns-query",
+    id: "familyshield", name: "Cisco OpenDNS FamilyShield", blocks: "Cisco’s preset family filtering", endpoint: "https://familyshield.opendns.com/dns-query",
     // Cisco documents these addresses as its Umbrella block pages (document 224799).
     blockAddresses: [104, 105, 106, 107, 108, 110].map(last => [146, 112, 61, last])
   },
   {
-    id: "cira", name: "CIRA Canadian Shield Family", endpoint: "https://family.canadianshield.cira.ca/dns-query",
+    id: "cira", name: "CIRA Canadian Shield Family", blocks: "Also blocks malware and phishing", endpoint: "https://family.canadianshield.cira.ca/dns-query",
     // Published observations of the dedicated Canadian Shield block-page redirectors (OpenDRR issue 122).
     blockAddresses: [[75, 2, 78, 236], [99, 83, 179, 4]]
   },
   {
-    id: "dns4eu", name: "DNS4EU Child Protection", endpoint: "https://child.joindns4.eu/dns-query",
+    id: "dns4eu", name: "DNS4EU Child Protection", blocks: "Also blocks violence, drugs and malicious sites", endpoint: "https://child.joindns4.eu/dns-query",
     // Observed IPv4 and IPv6 redirects to warning.joindns4.eu in DNS4EU filtering tests.
     blockAddresses: [[51, 15, 69, 11], [0x20, 0x01, 0x0b, 0xc8, 0x16, 0x40, 0x3f, 0xfd, 0xdc, 0, 0, 0xff, 0xfe, 0x4a, 0x3e, 0xc9]]
   }
 ];
 
-function recognizedExtraFilters(value) {
-  return publicFilters.filter(({id, required}) => !required && value.includes(id)).map(({id}) => id);
+const defaultFilters = ["controld", "cleanbrowsing", "cloudflare", "adguard"];
+
+function recognizedFilters(ids) {
+  return publicFilters.filter(({id}) => ids.includes(id)).map(({id}) => id);
 }
 
-export function extraFilters(value) {
-  const selected = Array.isArray(value) ? recognizedExtraFilters(value) : [];
-  return selected.length ? selected : ["controld", "adguard"];
+// A selection that is missing or too small is topped up with the defaults.
+export function activeFilters(ids) {
+  const selected = Array.isArray(ids) ? recognizedFilters(ids) : [];
+  return selected.length >= minimumFilters ? selected : recognizedFilters([...selected, ...defaultFilters]);
 }
 
-// Older versions saved a plain list and always added Control D, so keep it on for them.
+// Before 1.6, CleanBrowsing and Cloudflare were always on and not saved. Before 1.5,
+// Control D was too, and the rest were a plain list. Keep those filters on for them.
 export function savedFilters(saved) {
-  return extraFilters(Array.isArray(saved) ? [...recognizedExtraFilters(saved).length ? saved : ["adguard"], "controld"] : saved?.ids);
+  if (saved?.filters) return activeFilters(saved.filters);
+  const extras = Array.isArray(saved) ? [...saved, "controld"] : saved?.ids ?? [];
+  return activeFilters(["cleanbrowsing", "cloudflare", ...extras]);
 }
 
 export const reachKey = "filterReach";
@@ -122,9 +129,10 @@ export function answerCount(answers) {
   return {answered: replies.filter(reply => !["unavailable", "pending"].includes(reply)).length, total: replies.length};
 }
 
-export function validateExtraFilters(value) {
-  if (!Array.isArray(value) || !value.length) throw new Error("Choose at least one additional public DNS filter.");
-  const selected = recognizedExtraFilters(value);
-  if (selected.length !== new Set(value).size) throw new Error("Choose from the available additional DNS filters.");
+export function validateFilters(ids) {
+  if (!Array.isArray(ids)) throw new Error("Choose at least three DNS filters.");
+  const selected = recognizedFilters(ids);
+  if (selected.length !== new Set(ids).size) throw new Error("Choose from the available DNS filters.");
+  if (selected.length < minimumFilters) throw new Error("Choose at least three DNS filters.");
   return selected;
 }

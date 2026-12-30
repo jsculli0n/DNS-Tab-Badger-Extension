@@ -1,17 +1,17 @@
 import {checkSite, providerResponded} from "./allowed-cache.js";
 import {filterAnswered, usuallyAnswer} from "./filter-reach.js";
 import {lookup, shouldBlock} from "./dns.js";
-import {extraFilters, personalProviderLabel, publicFilters} from "./providers.js";
+import {activeFilters, personalProviderLabel, publicFilters} from "./providers.js";
 
 export function checkFilters(customEndpoint, hostname, {fresh = true, selection} = {}) {
-  const extras = extraFilters(selection);
-  const key = JSON.stringify([customEndpoint || "", hostname, extras]);
-  return checkSite(key, fresh, () => queryFilters(customEndpoint, hostname, extras));
+  const active = activeFilters(selection);
+  const key = JSON.stringify([customEndpoint || "", hostname, active]);
+  return checkSite(key, fresh, () => queryFilters(customEndpoint, hostname, active));
 }
 
 // Asks the enabled providers without reading or saving a decision.
-export async function queryFilters(customEndpoint, hostname, extras) {
-  const filters = publicFilters.filter(({id, required}) => required || extras.includes(id));
+export async function queryFilters(customEndpoint, hostname, selection) {
+  const filters = publicFilters.filter(({id}) => selection.includes(id));
   const customProvider = personalProviderLabel(customEndpoint) || (customEndpoint ? "Personal DNS" : "");
   if (customEndpoint) filters.unshift({name: customProvider, endpoint: customEndpoint});
   const decision = await queryProviders(filters, customProvider, hostname);

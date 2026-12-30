@@ -286,20 +286,11 @@
 
         <section class="card" aria-labelledby="filters-heading">
           <h3 id="filters-heading">Public filters</h3>
-          <p>Keep at least three public filters on. Each enabled filter receives the hostname. A confirmed block from any filter stops the site.</p>
+          <p>Choose any filters you like, and keep at least three on. All of them block adult content. Each enabled filter receives the hostname. A confirmed block from any filter stops the site.</p>
           <form id="filter-settings">
             <fieldset class="provider-options" id="filter-options" disabled>
               <legend class="sr-only">Public DNS filters</legend>
-              <div class="provider-grid">
-                <div>
-                  <h4>Always on</h4>
-                  <div class="provider-rows" id="required-filters"></div>
-                </div>
-                <div>
-                  <h4>Choose at least one</h4>
-                  <div class="provider-rows" id="additional-filters"></div>
-                </div>
-              </div>
+              <div class="provider-grid" id="public-filters"></div>
             </fieldset>
             <div class="actions filter-actions">
               <p id="filter-selection-status" role="status">Loading filters…</p>

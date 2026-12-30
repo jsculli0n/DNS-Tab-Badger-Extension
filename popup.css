@@ -269,12 +269,11 @@ form > .actions:first-child, label + .actions { margin-top: 0; }
 #pending-status, #domain-detail, .about-intro .tag + p { margin-block-start: 5px; }
 .provider-options { padding: 0; border: 0; min-inline-size: 0; }
 .provider-grid { display: grid; gap: 12px; }
-.provider-grid h4 { margin: 0 0 7px; }
-.provider-rows { display: grid; gap: 6px; }
 .provider-option {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
+  align-content: center;
   gap: 0 10px;
   min-block-size: 58px;
   margin: 0;
@@ -286,7 +285,8 @@ form > .actions:first-child, label + .actions { margin-top: 0; }
 .provider-option:has(input:enabled) { cursor: pointer; }
 .provider-option:has(input:enabled):hover { border-color: var(--accent); }
 .provider-option:focus-within { border-color: var(--focus); }
-.provider-option input { grid-row: span 2; }
+.provider-option input { grid-row: span 3; }
+.provider-option small:empty { display: none; }
 .provider-option small { grid-column: 2; font-size: .81rem; font-weight: 400; }
 .provider-option small[data-state]:not([data-state=ready]), .filter-actions p[data-state=waiting] { color: var(--tone); }
 .filter-actions { justify-content: space-between; }
