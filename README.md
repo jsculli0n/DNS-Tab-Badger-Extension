@@ -18,12 +18,12 @@ Keep the extracted folder in place. To update and keep your settings, extract th
 
 ## Set up protection
 
-In the toolbar popup, choose **Open settings**. The setup guide opens after you install. It asks you to choose at least three DNS filters and can turn on the optional protections for you, and **Protection** shows what is on and suggests a next step.
+In the toolbar popup, choose **Settings**. The setup guide opens after you install. It asks you to choose at least three DNS filters and can turn on the optional protections for you, and **Protection** shows what is on and suggests a next step.
 
 1. Turn on **First-visit protection** to check ordinary links before the page loads.
 2. If public filters are often unreachable, connect a personal DNS profile you can reach and enable the categories you want to block in the provider’s dashboard.
 3. Choose the optional protections that suit you: **Strict search**, **Embedded pages**, **YouTube Restricted Mode** and **Commitment mode**.
-4. Under **Blocked sites**, add sites you want to avoid, or choose **Block this site** in the popup. Write your own message under **Block page**.
+4. Under **Blocked sites**, add sites you want to avoid, or choose **Block** under the result in the popup. Write your own message under **Block page**.
 5. Under **Protection**, set a **Settings lock** password to protect changes to your filters, site exceptions, and first-visit protection. Someone you trust can keep the password for your own browser. A parent or caregiver can keep it for a family browser.
 6. Open **Block page** to preview the block notice. On a block, **Leave this site** opens a new tab page and **Close tab** exits directly. **Show details** reveals the hostname.
 
@@ -68,7 +68,7 @@ Chrome and Edge keep extensions out of Incognito and InPrivate windows until you
 | **!** (amber or red) | The site could not be verified, or the check failed |
 | **EX** (blue) | A saved exception applied |
 
-A filter counts as usual when it has answered in the last seven days. Filters your network never reaches do not turn the badge amber. The popup shows how many answered.
+A filter counts as usual when it has answered in the last seven days. Filters your network never reaches do not turn the badge amber. The popup shows how many answered, and which optional protections are on.
 
 A tab that was open before the extension started has no badge. Open the popup and choose **Check this site**.
 
@@ -104,7 +104,7 @@ To change profiles, choose **Request a switch**. The current profile stays activ
 
 Fresh checks ask the enabled public filters and your connected personal DNS profile in parallel. **A confirmed block from any enabled provider stops the visit**, even when another provider allows it.
 
-Public filters that fail or time out appear as unavailable. Your connected personal DNS profile must allow the site and can verify it when all public filters are unreachable. If you use only public filters, at least one must allow the site. Unverified checks and plain DNS `NXDOMAIN` or `REFUSED` replies show a retry notice. Open **How was this decided?** in the toolbar popup to see the replies for the current tab. For a fresh lookup with a per-provider breakdown, use **Help & about → Check a site**.
+Public filters that fail or time out appear as unavailable. Your connected personal DNS profile must allow the site and can verify it when all public filters are unreachable. If you use only public filters, at least one must allow the site. Unverified checks and plain DNS `NXDOMAIN` or `REFUSED` replies show a retry notice. Open **DNS filters** in the toolbar popup to see the replies for the current tab. For a fresh lookup with a per-provider breakdown, use **Help & about → Check a site**.
 
 ### First-visit protection and coverage
 

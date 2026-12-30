@@ -389,10 +389,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const onPrivateNotice = address === privateNoticePage && Boolean(verdict);
         const matched = verdict && (onPrivateNotice || verdict.hostname === (onNotice ? notice.hostname : host));
         const state = host ? (onGate || pendingNavigation.has(id) ? "checking" : "unchecked") : "empty";
-        const lockEnabled = await settingsLocked();
+        const [lockEnabled, protections] = await Promise.all([settingsLocked(), protectionStatus().catch(() => null)]);
         return {verdict: matched ? verdict : {state, hostname:host}, onNotice: Boolean(onNotice) || onPrivateNotice,
           retryToken: onNotice && notice.retry ? notice.token : null,
-          lockEnabled, blockHost: host && !onGate && !lockEnabled ? blockHostname(host) : null};
+          lockEnabled, protections, blockHost: host && !onGate && !lockEnabled ? blockHostname(host) : null};
       }
       if (message.type === "check-tab") {
         if (!host || onGate) throw Error("There’s no website to check in this tab.");
