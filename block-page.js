@@ -1,4 +1,5 @@
 const storageKey = "blockPage";
+export const previewKey = "blockPagePreview";
 
 function webAddress(value) {
   try {
@@ -38,6 +39,10 @@ export function blockPageSettings(input = {}) {
 
 export async function readBlockPage() {
   return blockPageSettings((await chrome.storage.local.get(storageKey))[storageKey]);
+}
+
+export async function readBlockPagePreview() {
+  return blockPageSettings((await chrome.storage.session.get(previewKey))[previewKey]);
 }
 
 export async function saveBlockPage(input) {

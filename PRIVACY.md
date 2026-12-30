@@ -22,7 +22,7 @@ Each provider can see the source IP address of the connection. If you connect a 
 
 ## Data kept in your browser
 
-- **Settings.** The extension stores your provider selections, personal DNS address and profile name, pending changes, site exceptions, block list, optional protections, block page message, contact and link, and setup progress in your browser profile. If you use Settings lock, it stores a salted password verifier. It uses the password locally to create or check that verifier.
+- **Settings.** The extension stores your provider selections, personal DNS address and profile name, pending changes, site exceptions, block list, optional protections, block page message, contact and link, and setup progress in your browser profile. It also stores when each DNS filter last answered, without any site names, to tell a filter your network never reaches from one that stopped working. If you use Settings lock, it stores a salted password verifier. It uses the password locally to create or check that verifier.
 - **Recent checks.** The browser session holds per-tab verdicts, cached DNS decisions, and retry addresses when needed. With First-visit protection on, temporary browser rules use cached approvals for the exact hostname. The extension can reuse a full approval for up to one hour, an approval with an unavailable provider for up to five minutes, and a confirmed block for up to 24 hours. If you allow the extension in private windows, checks there use the same session data. If you turn on Embedded pages, the session also holds decisions for embedded hostnames. Closing and restarting the browser clears this session data.
 - **Notifications.** Desktop notifications use a general message. The site hostname is available in the browser on the notice page under **Show details**.
 
@@ -36,7 +36,7 @@ The extension uses tab and navigation access to see top-level addresses, check s
 
 ## Manage your data
 
-Under **Protection > Saved site checks**, you can clear cached DNS decisions. Under **Exceptions**, you can remove site exceptions and cancel pending requests. Under **Blocked sites**, you can edit your block page and request the removal of a blocked site. You can remove the extension from Chrome or Edge to clear its stored data from that browser profile. DNS providers handle any data they retain under their own policies.
+Under **DNS filters > Saved site checks**, you can clear cached DNS decisions. Under **Exceptions**, you can remove site exceptions and cancel pending requests. Under **Blocked sites**, you can request the removal of a blocked site. Under **Block page**, you can edit your block page. You can remove the extension from Chrome or Edge to clear its stored data from that browser profile. DNS providers handle any data they retain under their own policies.
 
 ## Contact and updates
 

@@ -65,7 +65,7 @@ export function isPersonalProviderLabel(label) {
 }
 
 export const publicFilters = [
-  {id: "controld", name: "Control D Family Friendly", endpoint: "https://freedns.controld.com/family", required: true},
+  {id: "controld", name: "Control D Family Friendly", endpoint: "https://freedns.controld.com/family"},
   {id: "cleanbrowsing", name: "CleanBrowsing Family", endpoint: "https://doh.cleanbrowsing.org/doh/family-filter/", required: true},
   {id: "cloudflare", name: "Cloudflare Families", endpoint: "https://family.cloudflare-dns.com/dns-query", required: true},
   {
@@ -97,7 +97,29 @@ function recognizedExtraFilters(value) {
 
 export function extraFilters(value) {
   const selected = Array.isArray(value) ? recognizedExtraFilters(value) : [];
-  return selected.length ? selected : ["adguard"];
+  return selected.length ? selected : ["controld", "adguard"];
+}
+
+// Older versions saved a plain list and always added Control D, so keep it on for them.
+export function savedFilters(saved) {
+  return extraFilters(Array.isArray(saved) ? [...recognizedExtraFilters(saved).length ? saved : ["adguard"], "controld"] : saved?.ids);
+}
+
+export const reachKey = "filterReach";
+const week = 7 * 24 * 60 * 60 * 1000;
+
+export function recentlyAnswered(reach, name) {
+  return Date.now() - reach?.[name] < week;
+}
+
+// True when a filter that normally answers did not, or an answer had no address.
+export function isIncomplete({missing, answers} = {}) {
+  return Boolean(missing?.length) || Object.values(answers || {}).includes("no-address");
+}
+
+export function answerCount(answers) {
+  const replies = Object.values(answers || {});
+  return {answered: replies.filter(reply => !["unavailable", "pending"].includes(reply)).length, total: replies.length};
 }
 
 export function validateExtraFilters(value) {

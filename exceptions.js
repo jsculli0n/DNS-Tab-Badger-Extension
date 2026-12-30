@@ -8,6 +8,9 @@ export async function exceptionSettings() {
   const {exceptions = {}, pendingExceptions = {}, exceptionDelay = {enabled: false}} =
     await chrome.storage.local.get(storageKeys);
   if (hasLapsed(exceptionDelay.disableAvailableAt)) delete exceptionDelay.disableAvailableAt;
+  for (const [host, {availableAt}] of Object.entries(pendingExceptions)) {
+    if (hasLapsed(availableAt)) delete pendingExceptions[host];
+  }
   return {exceptions, pendingExceptions, exceptionDelay};
 }
 

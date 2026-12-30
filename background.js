@@ -1,4 +1,4 @@
-import {blockListLabel, blockListStatus, matchingBlock, updateBlockList} from "./block-list.js";
+import {blockHostname, blockListLabel, blockListStatus, matchingBlock, updateBlockList} from "./block-list.js";
 import {saveBlockPage} from "./block-page.js";
 import {checkEmbed, clearEmbedDecisions, syncEmbedRules} from "./embeds.js";
 import {changeProtection, cleanUpAfterUpdate, protectionStatus, syncRulesets} from "./protections.js";
@@ -8,7 +8,7 @@ import {settingsAccess} from "./settings-lock.js";
 import {exceptionSettings, matchingException, updateException} from "./exceptions.js";
 import {cacheSummary, clearAllowed, refreshApprovalRules} from "./allowed-cache.js";
 import {checkFilters} from "./filters.js";
-import {extraFilterKey, extraFilters, validateExtraFilters} from "./providers.js";
+import {extraFilterKey, isIncomplete, savedFilters, validateExtraFilters} from "./providers.js";
 import {shouldBlock, siteHostname} from "./dns.js";
 import {profileStatus, updateProfile} from "./profiles.js";
 
@@ -54,7 +54,7 @@ const colors = {positive: "#17664e", caution: "#83540a", critical: "#a13f39", pr
 const healthLabels = {
   ready: ["", "Waiting for a site check"],
   ok: ["OK", "Site allowed", colors.positive],
-  partial: ["~", "Site allowed with fewer filters", colors.caution],
+  partial: ["~", "Site allowed, but a usual filter did not answer", colors.caution],
   blocked: ["STOP", "Site blocked", colors.critical],
   nxdomain: ["?", "Domain not found", colors.caution],
   refused: ["?", "Lookup refused", colors.caution],
@@ -87,8 +87,8 @@ async function restoreBadge(tabId, url) {
 }
 
 async function setHealth(state, decision = {}, tabId, hostname) {
-  const {unavailable = [], answers = {}, provider = "", allCached = false} = decision;
-  const summary = {state, time: Date.now(), unavailable, answers, provider, allCached};
+  const {unavailable = [], missing = [], answers = {}, provider = "", allCached = false} = decision;
+  const summary = {state, time: Date.now(), unavailable, missing, answers, provider, allCached};
   const updates = {health: summary};
   if (tabId == null) return chrome.storage.session.set(updates);
   updates["verdict:" + tabId] = {...decision, ...summary, hostname};
@@ -97,9 +97,8 @@ async function setHealth(state, decision = {}, tabId, hostname) {
 
 function recordDecision(decision, tabId, hostname) {
   if (decision.rule) return setHealth("exception", {rule: decision.rule}, tabId, hostname);
-  const incomplete = decision.unavailable?.length || Object.values(decision.answers || {}).includes("no-address");
   const state = decision.result === "allowed"
-    ? (incomplete ? "partial" : "ok")
+    ? (isIncomplete(decision) ? "partial" : "ok")
     : decision.result;
   return setHealth(state, decision, tabId, hostname);
 }
@@ -107,7 +106,7 @@ function recordDecision(decision, tabId, hostname) {
 async function sitePolicy(hostname) {
   const {settings, exceptions, blockedSites, [extraFilterKey]: selected} =
     await chrome.storage.local.get(["settings", "exceptions", "blockedSites", extraFilterKey]);
-  return {endpoint: settings?.endpoint, block: matchingBlock(blockedSites, hostname), rule: matchingException(exceptions, hostname), selection: extraFilters(selected)};
+  return {endpoint: settings?.endpoint, block: matchingBlock(blockedSites, hostname), rule: matchingException(exceptions, hostname), selection: savedFilters(selected)};
 }
 
 // Your own block list wins over an exception and needs no DNS lookup.
@@ -178,7 +177,7 @@ async function checkNavigation({tabId, frameId, url}) {
   if (frameId !== 0) return;
   pendingNavigation.delete(tabId);
   if (url.startsWith(gatePage + "#")) return;
-  if (url.startsWith(noticePage + "#") && url !== noticePage + "#preview") return;
+  if (url.startsWith(noticePage + "#") && !url.startsWith(noticePage + "#preview")) return;
   if (url === privateNoticePage) return;
   void chrome.action.setBadgeText({tabId, text:""}).catch(() => {});
   void chrome.action.setTitle({tabId, title:"DNS Tab Badger"}).catch(() => {});
@@ -289,12 +288,12 @@ async function clearChecks() {
 
 async function filterStatus() {
   const {[extraFilterKey]: selected} = await chrome.storage.local.get(extraFilterKey);
-  return {selection: extraFilters(selected), pending: await pendingChange("filters")};
+  return {selection: savedFilters(selected), pending: await pendingChange("filters")};
 }
 
 async function applyFilters(selection) {
   if (selection.join() === (await filterStatus()).selection.join()) return;
-  await chrome.storage.local.set({[extraFilterKey]: selection});
+  await chrome.storage.local.set({[extraFilterKey]: {ids: selection}});
   await clearChecks();
   await setHealth("ready");
 }
@@ -327,20 +326,38 @@ async function stopListedTabs() {
   }
 }
 
+async function changeBlockList(action, hostname) {
+  const status = await updateBlockList(action, hostname);
+  await Promise.all([refreshApprovalRules(), syncEmbedRules()]);
+  if (action === "add") await stopListedTabs();
+  return status;
+}
+
+async function applyProtection(name, action) {
+  const status = await changeProtection(name, action);
+  if (name === "firstVisit" && status.firstVisit.enabled) await refreshApprovalRules().catch(() => {});
+  if (name === "embeds") await syncEmbedRules();
+  return status;
+}
+
+async function settingsLocked() {
+  return Boolean((await chrome.storage.local.get("settingsLock")).settingsLock);
+}
+
 let settingsQueue = Promise.resolve();
 chrome.permissions?.onRemoved?.addListener(({origins}) => {
   if (!origins?.length) return;
   void cleanDisabledGate().catch(() => {});
 });
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  const fromSettings = sender.url === chrome.runtime.getURL("settings.html") &&
+  const fromSettings = sender.url?.split("#")[0] === chrome.runtime.getURL("settings.html") &&
     sender.tab?.id != null && sender.frameId === 0 && Boolean(sender.documentId);
   const noticeUrl = chrome.runtime.getURL("blocked.html");
   const fromNotice = sender.url?.split("#")[0] === noticeUrl;
   const fromSetup = sender.url === chrome.runtime.getURL("setup.html");
-  if (fromSetup && message.type !== "profile-status") return;
+  if (fromSetup && !["profile-status", "protection-status", "turn-on-protections"].includes(message.type)) return;
   const fromPopup = sender.url === chrome.runtime.getURL("popup.html");
-  if (fromPopup && !["tab-status", "retry", "check-tab"].includes(message.type)) return;
+  if (fromPopup && !["tab-status", "retry", "check-tab", "block-tab"].includes(message.type)) return;
   const fromGate = sender.url?.startsWith(gatePage + "#") && sender.tab?.id != null && sender.frameId === 0;
   if (fromGate && message.type !== "first-visit-check") return;
   if (!fromSetup && !fromSettings && !fromNotice && !fromPopup && !fromGate) return;
@@ -363,13 +380,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const onPrivateNotice = address === privateNoticePage && Boolean(verdict);
         const matched = verdict && (onPrivateNotice || verdict.hostname === (onNotice ? notice.hostname : host));
         const state = host ? (onGate || pendingNavigation.has(id) ? "checking" : "unchecked") : "empty";
+        const lockEnabled = await settingsLocked();
         return {verdict: matched ? verdict : {state, hostname:host}, onNotice: Boolean(onNotice) || onPrivateNotice,
           retryToken: onNotice && notice.retry ? notice.token : null,
-          lockEnabled: Boolean((await chrome.storage.local.get("settingsLock")).settingsLock)};
+          lockEnabled, blockHost: host && !onGate && !lockEnabled ? blockHostname(host) : null};
       }
       if (message.type === "check-tab") {
         if (!host || onGate) throw Error("There’s no website to check in this tab.");
         await checkNavigation({tabId:id, frameId:0, url:address});
+        return {};
+      }
+      if (message.type === "block-tab") {
+        if (await settingsLocked()) throw Error("Unlock settings to block a site.");
+        if (!host || onGate || blockHostname(host) !== message.hostname) throw Error("This tab has moved on.");
+        await changeBlockList("add", message.hostname);
         return {};
       }
       if (!onNotice || message.token !== notice.token) throw Error("This tab has moved on.");
@@ -401,22 +425,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       return {};
     }
+    if (fromSetup && message.type !== "profile-status") {
+      if (message.type === "turn-on-protections") {
+        if (await settingsLocked()) throw Error("Unlock settings to change protections.");
+        for (const name of message.names) await applyProtection(name, "enable");
+      }
+      return {...await protectionStatus(), locked: await settingsLocked()};
+    }
     if (fromSettings) {
       const access = await settingsAccess(message.type, message.password, sender.documentId);
       if (message.type === "protection-status") return protectionStatus();
-      if (message.type === "change-protection") {
-        const status = await changeProtection(message.name, message.action);
-        if (message.name === "firstVisit" && status.firstVisit.enabled) await refreshApprovalRules().catch(() => {});
-        if (message.name === "embeds") await syncEmbedRules();
-        return status;
-      }
+      if (message.type === "change-protection") return applyProtection(message.name, message.action);
       if (message.type === "block-list") return blockListStatus();
-      if (message.type === "change-block-list") {
-        const status = await updateBlockList(message.action, message.hostname);
-        await Promise.all([refreshApprovalRules(), syncEmbedRules()]);
-        if (message.action === "add") await stopListedTabs();
-        return status;
-      }
+      if (message.type === "change-block-list") return changeBlockList(message.action, message.hostname);
       if (message.type === "save-block-page") return saveBlockPage(message.settings);
       if (message.type === "filter-status") return filterStatus();
       if (message.type === "set-dns-filters") return changeFilters(message.selection);
@@ -463,8 +484,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     throw new Error("Unknown request.");
   }
-  const response = fromSettings ? settingsQueue.then(handle) : handle();
-  if (fromSettings) settingsQueue = response.catch(() => {});
+  const changesSettings = fromSettings || fromSetup || message.type === "block-tab";
+  const response = changesSettings ? settingsQueue.then(handle) : handle();
+  if (changesSettings) settingsQueue = response.catch(() => {});
   response.then(sendResponse, error => sendResponse({error: error.message}));
   return true;
 });

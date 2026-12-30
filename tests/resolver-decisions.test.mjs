@@ -553,18 +553,20 @@ test("turning off the delay takes 24 hours and settings lock covers exception ch
   assert.deepEqual(await send("save-exception", {hostname}), {availableAt: exceptionDeadline});
   assert.match((await send("activate-exception", {hostname})).error, /not ready/);
   assert.deepEqual(await send("save-exception", {hostname: "immediate.example.net"}), {});
-  now = exceptionDeadline;
-  assert.deepEqual(await send("activate-exception", {hostname}), {});
+  now = exceptionDeadline + day;
+  assert.match((await send("activate-exception", {hostname})).error, /not ready/, "an unconfirmed request lapses");
 });
 
-test("the three required public filters stay enabled and a fourth is required", async () => {
+test("two public filters stay on, a third is required and Control D is optional", async () => {
   await local.set({settings: {endpoint: custom}, exceptions: {}});
   customResult = "allowed";
   publicResult = "unavailable";
   cloudflareResult = undefined;
-  const required = ["freedns.controld.com", "doh.cleanbrowsing.org", "family.cloudflare-dns.com"];
+  const required = ["doh.cleanbrowsing.org", "family.cloudflare-dns.com"];
   assert.match((await send("set-dns-filters", {selection: []})).error, /at least one/);
   assert.match((await send("set-dns-filters", {selection: ["cloudflare"]})).error, /available additional/);
+  await local.set({extraDnsFilters: ["cira"]});
+  assert.deepEqual((await send("filter-status")).selection, ["controld", "cira"], "an upgrade keeps Control D on");
   assert.match((await send("set-dns-filters", {selection: ["https://example.com/dns-query"]})).error, /available additional/);
   await local.set({settingsLock: {}});
   assert.match((await send("set-dns-filters", {selection: ["cira"]})).error, /Unlock/);
@@ -575,13 +577,13 @@ test("the three required public filters stay enabled and a fourth is required", 
   const result = await check("selected.example.org");
   assert.equal(result.result, "allowed");
   assert.equal(result.provider, "Custom Control D");
-  assert.equal(result.unavailable.length, 4);
+  assert.equal(result.unavailable.length, 3);
   assert.deepEqual(new Set(requests), new Set(["dns.controld.com", ...required, "family.canadianshield.cira.ca"]));
 
   await local.set({extraDnsFilters: ["unknown"]});
   requests.length = 0;
   assert.equal((await check("saved-selection.example.org")).result, "allowed");
-  assert.deepEqual(new Set(requests), new Set(["dns.controld.com", ...required, "family.adguard-dns.com"]));
+  assert.deepEqual(new Set(requests), new Set(["dns.controld.com", ...required, "freedns.controld.com", "family.adguard-dns.com"]));
 });
 
 test("provider-specific block replies stop the visit even when Control D allows it", async () => {
@@ -613,7 +615,7 @@ test("provider-specific block replies stop the visit even when Control D allows 
     providerReplies.set("dns.controld.com", {1: [146, 112, 61, 106]});
     const result = await check("scoped-marker.example.org");
     assert.equal(result.result, "allowed");
-    assert.equal(Object.keys(result.answers).length, 7);
+    assert.equal(Object.keys(result.answers).length, 6);
   } finally {
     providerReplies.clear();
   }
@@ -676,6 +678,7 @@ test("personal profile addresses are limited to documented HTTPS hosts and forma
 });
 
 test("NextDNS and SafeDNS participate in the decision as required personal profiles", async () => {
+  await local.remove("extraDnsFilters");
   try {
     for (const [id, hostname, address, block, result] of [
       ["nextdns", "dns.nextdns.io", "abc123", {1: "blocked"}, "blocked"],
@@ -906,7 +909,7 @@ test("an optional protection waits 24 hours to turn off and an unused request la
 });
 
 test("Commitment mode delays turning off a filter or the password, but not adding a filter", async () => {
-  await local.set({pendingChanges: {}, extraDnsFilters: ["adguard"]});
+  await local.set({pendingChanges: {}, extraDnsFilters: {ids: ["adguard"]}});
   await change("commitment", "enable");
   const swapped = await send("set-dns-filters", {selection: ["cira"]});
   assert.deepEqual(swapped.selection, ["adguard", "cira"]);
@@ -993,4 +996,60 @@ test("block page settings accept only usable links", async () => {
   assert.equal(contactLink("example.org/help"), "https://example.org/help");
   assert.equal(contactLink("javascript:alert(1)"), null);
   assert.match((await send("save-block-page", {settings: {destination: "chrome://settings"}})).error, /website address/);
+});
+
+test("only a filter that usually answers marks an allowed site as incomplete", async t => {
+  let now = Date.now() + 400 * day;
+  t.mock.method(Date, "now", () => now);
+  await useFilters("unavailable");
+  await local.set({settings: {}, extraDnsFilters: {ids: ["controld", "adguard"]}});
+  providerReplies.set("freedns.controld.com", {1: "allowed"});
+  try {
+    const usual = await navigate("https://usual.example.org/");
+    assert.equal(usual.state, "ok");
+    assert.equal(usual.unavailable.length, 3);
+    cloudflareResult = "allowed";
+    assert.equal((await navigate("https://recovered.example.org/")).state, "ok");
+    cloudflareResult = undefined;
+    const lost = await navigate("https://lost.example.org/");
+    assert.equal(lost.state, "partial");
+    assert.deepEqual(lost.missing, ["Cloudflare Families"]);
+    now += 8 * day;
+    assert.equal((await navigate("https://later.example.org/")).state, "ok");
+  } finally {
+    providerReplies.clear();
+  }
+});
+
+test("a profile switch nobody confirms lapses", async t => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  await local.set({settings: {endpoint: custom, name: "Home", pending: {endpoint: replacement, name: "Next", availableAt: now}}});
+  assert.equal((await send("profile-status")).availableAt, now);
+  now += day;
+  assert.equal((await send("profile-status")).availableAt, null);
+  assert.match((await send("activate-change")).error, /not ready/);
+});
+
+test("the popup blocks the current site and setup turns on protections, unless settings are locked", async () => {
+  await useFilters("allowed");
+  for (const origin of webOrigins) grants.add(origin);
+  const popup = getURL("popup.html");
+  const setup = getURL("setup.html");
+  await navigate("https://www.popup-block.example/");
+  assert.equal((await send("tab-status", {}, popup)).blockHost, "popup-block.example");
+  await local.set({settingsLock: {}});
+  assert.equal((await send("tab-status", {}, popup)).blockHost, null);
+  assert.match((await send("block-tab", {hostname: "popup-block.example"}, popup)).error, /Unlock/);
+  assert.match((await send("turn-on-protections", {names: ["strictSearch"]}, setup)).error, /Unlock/);
+  await local.remove("settingsLock");
+  assert.match((await send("block-tab", {hostname: "other.example"}, popup)).error, /moved on/);
+  assert.deepEqual(await send("block-tab", {hostname: "popup-block.example"}, popup), {});
+  for (let i = 0; i < 5; i++) await setImmediate();
+  assert.match(tab.url, /blocked\.html#/);
+  const status = await send("turn-on-protections", {names: ["strictSearch"]}, setup);
+  assert.equal(status.strictSearch.enabled, true);
+  assert.equal(status.youtube.enabled, false);
+  await turnOff("strictSearch");
+  assert.equal((await send("filter-status", {}, getURL("settings.html") + "#/filters")).pending, null);
 });

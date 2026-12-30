@@ -1,7 +1,7 @@
 import {lookup} from "./dns.js";
+import {hasLapsed, waitMs} from "./pending-changes.js";
 import {endpointUrl, personalProviderId, personalProviders} from "./providers.js";
 
-const waitMs = 24 * 60 * 60 * 1000;
 let updating = false;
 
 // Clear test targets saved by older versions without querying them.
@@ -13,17 +13,23 @@ const migration = (async () => {
   await chrome.storage.local.set({settings});
 })();
 
-export async function profileStatus() {
+async function currentSettings() {
   await migration;
-  const {settings} = await chrome.storage.local.get("settings");
+  const {settings = {}} = await chrome.storage.local.get("settings");
+  if (hasLapsed(settings.pending?.availableAt)) delete settings.pending;
+  return settings;
+}
+
+export async function profileStatus() {
+  const settings = await currentSettings();
   return {
-    activeName: settings?.name || "Current profile",
-    pendingName: settings?.pending?.name || "Requested profile",
-    activeProvider: personalProviderId(settings?.endpoint),
-    pendingProvider: personalProviderId(settings?.pending?.endpoint),
-    configured: Boolean(settings?.endpoint),
-    verifiedAt: settings?.verifiedAt ?? null,
-    availableAt: settings?.pending?.availableAt ?? null
+    activeName: settings.name || "Current profile",
+    pendingName: settings.pending?.name || "Requested profile",
+    activeProvider: personalProviderId(settings.endpoint),
+    pendingProvider: personalProviderId(settings.pending?.endpoint),
+    configured: Boolean(settings.endpoint),
+    verifiedAt: settings.verifiedAt ?? null,
+    availableAt: settings.pending?.availableAt ?? null
   };
 }
 
@@ -42,8 +48,7 @@ export async function updateProfile(message) {
   if (updating) throw new Error("A profile change or check is in progress. Try again shortly.");
   updating = true;
   try {
-    await migration;
-    const {settings = {}} = await chrome.storage.local.get("settings");
+    const settings = await currentSettings();
     if (message.type === "cancel-change") {
       const {pending, ...active} = settings;
       await chrome.storage.local.set({settings: active});

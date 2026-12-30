@@ -1,3 +1,4 @@
+import {ask, askAgain} from "./confirm.js";
 import {formatTime, setStatus} from "./result-view.js";
 
 const id = name => document.getElementById(name);
@@ -6,7 +7,6 @@ const settingsPage = id("full-page");
 const lockPage = id("gate");
 const unlockStatus = id("unlock-status");
 const lockFeedback = id("lock-feedback");
-const removeDialog = id("remove-password-dialog");
 const actionButtons = [...document.querySelectorAll("#unlock button, #enable-lock button, #lock-actions button")];
 
 async function send(type, password) {
@@ -15,6 +15,7 @@ async function send(type, password) {
   return reply;
 }
 let shown = false;
+let waitOver = false;
 let actionInProgress = false;
 let revision = 0;
 async function render() {
@@ -28,9 +29,11 @@ async function render() {
   settingsPage.hidden = !unlocked;
   id("access-status").textContent = "";
   setStatus(id("lock-state"), enabled ? "Password set" : "Off", enabled ? "on" : "ready");
+  id("lock-settings-toggle").textContent = enabled ? "Manage" : "Set password";
   id("enable-lock").hidden = enabled;
   id("lock-actions").hidden = !enabled;
   id("keep-lock").hidden = !pending;
+  waitOver = Boolean(pending) && Date.now() >= pending.availableAt;
   setStatus(id("lock-wait"), !pending ? "" : Date.now() < pending.availableAt
     ? `Commitment mode is on. You can remove the password after ${formatTime(pending.availableAt)}.`
     : "The wait is over. Choose Remove password to finish, or the request lapses after a day.", "waiting");
@@ -56,7 +59,7 @@ async function act(type, password) {
     id("enable-lock").reset();
     feedback.textContent = "";
     await render();
-    if (type === "unlock") id("tab-overview").focus();
+    if (type === "unlock") document.querySelector(".settings-tabs [aria-selected=true]").focus();
     if (type === "disable-lock" && !availableAt) {
       setStatus(lockFeedback, "Settings password removed.", "ok");
       id("new-password").focus();
@@ -87,13 +90,12 @@ id("enable-lock").onsubmit = event => {
 };
 id("lock-now").onclick = () => void act("lock-now");
 id("keep-lock").onclick = () => void act("keep-lock");
-id("disable-lock").onclick = () => {
-  removeDialog.returnValue = "cancel";
-  removeDialog.showModal();
+id("disable-lock").onclick = async () => {
+  const warning = "Anyone using this browser profile will be able to change your filters and exceptions.";
+  const agreed = waitOver ? askAgain("Still want to remove the password?", warning, "Remove password")
+    : ask({title: "Remove the settings password?", text: warning, confirm: "Remove password"});
+  if (await agreed) void act("disable-lock");
 };
-removeDialog.addEventListener("close", () => {
-  if (removeDialog.returnValue === "confirm") void act("disable-lock");
-});
 chrome.storage.onChanged.addListener((changes,area) => {
   if (actionInProgress) return;
   if ((area === "local" && (changes.settingsLock || changes.pendingChanges)) || (area === "session" && changes.unlockedSettingsDocument)) {

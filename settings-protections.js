@@ -1,5 +1,7 @@
-import {readBlockPage} from "./block-page.js";
+import {ask, askAgain} from "./confirm.js";
+import {blockPageSettings, previewKey, readBlockPage} from "./block-page.js";
 import {blockHostname} from "./block-list.js";
+import {waitMs} from "./pending-changes.js";
 import {formatTime, send, setStatus} from "./result-view.js";
 
 const element = id => document.getElementById(id);
@@ -20,25 +22,32 @@ function makeButton(text, onclick, primary = false) {
 
 export function waitText({availableAt}, action) {
   return Date.now() < availableAt ? `You can ${action} after ${formatTime(availableAt)}.`
-    : `The wait is over. Confirm by ${formatTime(availableAt + 24 * 60 * 60 * 1000)} to ${action}, or the request lapses.`;
+    : `The wait is over. Confirm by ${formatTime(availableAt + waitMs)} to ${action}, or the request lapses.`;
 }
 
 // Each optional protection has the same controls: turn on now, turn off after a day.
 const rows = Object.fromEntries([...document.querySelectorAll("[data-protection]")].map(details => {
   const name = details.dataset.protection;
   const wait = document.createElement("p");
-  const actions = document.createElement("div");
+  const actions = details.querySelector(".actions");
   const feedback = document.createElement("p");
   wait.className = feedback.className = "feedback";
-  actions.className = "actions";
   wait.setAttribute("role", "status");
   feedback.setAttribute("role", "status");
-  details.querySelector(".disclosure-body").append(wait, actions, feedback);
+  details.querySelector(".more").before(wait, feedback);
   return [name, {state: details.querySelector(".tag"), wait, actions, feedback}];
 }));
 let busy = false;
+let latest;
+let privateAllowed;
+let checkProblem = false;
 
 async function change(name, action) {
+  if (busy) return;
+  const label = names[name];
+  if (action === "enable" && !latest?.[name].enabled && !await ask({title: `Turn on ${label}?`, confirm: "Turn on",
+    text: "It starts right away. Turning it off later takes 24 hours and a second confirmation."})) return;
+  if (action === "confirm" && !await askAgain(`Still want to turn off ${label}?`, "It stays on unless you turn it off now.", "Turn it off")) return;
   if (busy) return;
   busy = true;
   const {actions, feedback} = rows[name];
@@ -64,7 +73,54 @@ async function change(name, action) {
   }
 }
 
+// The first of these that is off is suggested as the next step.
+const suggestions = {
+  firstVisit: "Next step: turn on First-visit protection, so sites are checked before they load.",
+  strictSearch: "Next step: turn on Strict search, so explicit results stay hidden.",
+  embeds: "Next step: turn on Embedded pages, so players inside other sites are checked too."
+};
+
+function showSummary() {
+  if (!latest) return;
+  const total = Object.keys(rows).length;
+  const on = Object.keys(rows).filter(name => latest[name].enabled && !latest[name].needsAccess).length;
+  const blockedAccess = Object.keys(rows).find(name => latest[name].needsAccess);
+  const next = blockedAccess ?? Object.keys(suggestions).find(name => !latest[name].enabled);
+  element("protection-summary").dataset.state = blockedAccess || checkProblem ? "waiting" : "ok";
+  element("summary-title").textContent = checkProblem ? "The latest site check could not finish."
+    : `Filtering is on. ${on} of ${total} extra protections are on.`;
+  element("summary-next").textContent = checkProblem ? "Sites are paused until a filter answers. Open DNS filters to see which ones replied."
+    : blockedAccess ? `${names[next][0].toUpperCase() + names[next].slice(1)} needs website access to work.`
+    : next ? suggestions[next]
+    : privateAllowed === false ? "Private windows are not filtered yet. See Cover the gaps below."
+    : "Every site you open is checked with your DNS filters.";
+  const action = element("summary-action");
+  action.hidden = !next || checkProblem;
+  action.textContent = blockedAccess ? "Allow website access" : "Turn on";
+  if (next) action.setAttribute("aria-label", `${action.textContent}: ${names[next]}`);
+  action.onclick = () => void change(next, "enable");
+}
+// Only a check that could not finish changes the summary. A blocked site is a success.
+export function showCheckProblem(state) {
+  checkProblem = ["unavailable", "check-error", "error"].includes(state);
+  showSummary();
+}
+export function showPrivateSummary(allowed) {
+  privateAllowed = allowed;
+  showSummary();
+}
+
+for (const toggle of document.querySelectorAll("[aria-controls$='-panel']")) {
+  toggle.addEventListener("click", () => {
+    const panel = element(toggle.getAttribute("aria-controls"));
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute("aria-expanded", String(!panel.hidden));
+  });
+}
+
 function renderProtections(status) {
+  latest = status;
+  showSummary();
   const deadlines = [];
   for (const [name, {state, wait, actions}] of Object.entries(rows)) {
     const {enabled, needsAccess, releasable, pending} = status[name];
@@ -79,7 +135,7 @@ function renderProtections(status) {
     if (enabled && pending) {
       buttons.push(makeButton("Keep it on", () => void change(name, "cancel"), true));
       if (ready) buttons.push(makeButton("Confirm turning off", () => void change(name, "confirm")));
-      deadlines.push(pending.availableAt, pending.availableAt + 24 * 60 * 60 * 1000);
+      deadlines.push(pending.availableAt, pending.availableAt + waitMs);
     }
     if (releasable) buttons.push(makeButton("Release website access", () => void change(name, "release")));
     for (const button of buttons) button.setAttribute("aria-label", `${button.textContent}: ${names[name]}`);
@@ -87,9 +143,8 @@ function renderProtections(status) {
     actions.replaceChildren(...buttons);
     if (focused) buttons[0]?.focus();
   }
-  element("exception-delay-note").textContent = status.commitment.enabled
-    ? "Commitment mode is on. New exceptions and wider scopes wait 24 hours."
-    : "New exceptions apply right away. Turn on Commitment mode under Protection to make them wait 24 hours.";
+  element("delay-on").hidden = !status.commitment.enabled;
+  element("delay-off").hidden = status.commitment.enabled;
   scheduleRefresh("protections", deadlines, refreshProtections);
 }
 
@@ -112,9 +167,7 @@ async function refreshProtections() {
 }
 
 const blockForm = element("block-form");
-const blockDialog = element("block-dialog");
 const blockFeedback = element("block-feedback");
-let blockDraft;
 
 async function changeBlockList(action, hostname) {
   setStatus(blockFeedback, "Saving change…", "checking");
@@ -132,6 +185,10 @@ async function changeBlockList(action, hostname) {
   }
 }
 
+async function confirmRemoval(host) {
+  if (await askAgain(`Still want to unblock ${host}?`, "It stays blocked unless you remove it now.", "Remove")) void changeBlockList("confirm", host);
+}
+
 function renderBlockList({sites}) {
   const deadlines = [];
   element("block-list").replaceChildren(...sites.map(({host, pending}) => {
@@ -147,8 +204,8 @@ function renderBlockList({sites}) {
     if (!pending) actions.append(makeButton("Request removal", () => void changeBlockList("request", host)));
     else {
       actions.append(makeButton("Keep blocked", () => void changeBlockList("cancel", host)));
-      if (Date.now() >= pending.availableAt) actions.append(makeButton("Remove", () => void changeBlockList("confirm", host)));
-      deadlines.push(pending.availableAt, pending.availableAt + 24 * 60 * 60 * 1000);
+      if (Date.now() >= pending.availableAt) actions.append(makeButton("Remove", () => void confirmRemoval(host)));
+      deadlines.push(pending.availableAt, pending.availableAt + waitMs);
     }
     for (const button of actions.children) button.setAttribute("aria-label", `${button.textContent}: ${host}`);
     row.append(label, actions);
@@ -166,20 +223,18 @@ async function refreshBlockList() {
   }
 }
 
-blockForm.addEventListener("submit", event => {
+blockForm.addEventListener("submit", async event => {
   event.preventDefault();
+  let host;
   try {
     const value = element("block-host").value.trim();
-    blockDraft = blockHostname(value.includes("://") ? new URL(value).hostname : value);
-    element("block-prompt").textContent = `This blocks ${blockDraft} and all its subdomains now. Removing it later takes 24 hours.`;
-    blockDialog.returnValue = "cancel";
-    blockDialog.showModal();
+    host = blockHostname(value.includes("://") ? new URL(value).hostname : value);
   } catch {
     setStatus(blockFeedback, "Enter a public website, such as example.com.", "error");
+    return;
   }
-});
-blockDialog.addEventListener("close", () => {
-  if (blockDialog.returnValue === "confirm") void changeBlockList("add", blockDraft);
+  if (await ask({title: "Block this site?", confirm: "Block site",
+    text: `This blocks ${host} and all its subdomains now. Removing it later takes 24 hours.`})) void changeBlockList("add", host);
 });
 
 const pageForm = element("block-page-form");
@@ -190,10 +245,22 @@ function fillBlockPage(settings) {
     else input.value = value;
   }
 }
+const pageDraft = () => ({...Object.fromEntries(new FormData(pageForm)), pause: pageForm.elements.pause.checked});
+// The preview shows what is in the form, saved or not.
+element("preview-block-page").addEventListener("click", async () => {
+  const feedback = element("block-page-feedback");
+  try {
+    await chrome.storage.session.set({[previewKey]: blockPageSettings(pageDraft())});
+    await chrome.tabs.create({url: chrome.runtime.getURL("blocked.html#preview-draft")});
+    feedback.textContent = "";
+  } catch (error) {
+    setStatus(feedback, error.message, "error");
+  }
+});
 pageForm.addEventListener("submit", async event => {
   event.preventDefault();
   const feedback = element("block-page-feedback");
-  const settings = {...Object.fromEntries(new FormData(pageForm)), pause: pageForm.elements.pause.checked};
+  const settings = pageDraft();
   try {
     fillBlockPage(await send({type: "save-block-page", settings}));
     setStatus(feedback, "Block page saved.", "ok");

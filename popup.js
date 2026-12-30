@@ -1,11 +1,11 @@
 import {renderAnswers, setStatus} from "./result-view.js";
 import {blockListLabel} from "./block-list.js";
-import {isPersonalProviderLabel} from "./providers.js";
+import {answerCount, isPersonalProviderLabel} from "./providers.js";
 
 const byId = id => document.getElementById(id);
 const verdicts = {
   ok: ["Site allowed", "The filters that answered allowed this site."],
-  partial: ["Site allowed", "Some filters could not verify the site at the time of this check."],
+  partial: ["Site allowed", "The filters that answered allowed this site."],
   blocked: ["Site blocked", "A family filter stopped this visit."],
   unavailable: ["Site paused", "The filters could not verify this site."],
   "check-error": ["Extension check failed", "DNS Tab Badger couldn’t complete the check. Try again or close the tab."],
@@ -20,6 +20,7 @@ const verdicts = {
 let retryToken;
 let identity;
 let revision = 0;
+let blockHost;
 
 function formatTime(time) {
   const date = new Date(time);
@@ -28,27 +29,34 @@ function formatTime(time) {
     ...(today ? {} : {day:"numeric",month:"short"})}).format(date);
 }
 
-function render({verdict, onNotice, retryToken:token, lockEnabled}) {
-  const {state, hostname, provider, answers, rule, checkedAt, until, allCached} = verdict;
+function render({verdict, onNotice, retryToken:token, lockEnabled, blockHost:host}) {
+  const {state, hostname, provider, answers, missing, rule, checkedAt, until, allCached} = verdict;
   const [title, summary] = verdicts[state] || verdicts.unchecked;
   const nextIdentity = [hostname, state, onNotice, token].join("|");
   if (identity !== nextIdentity) {
     byId("breakdown").open = false;
     byId("feedback").textContent = "";
+    byId("block-panel").hidden = true;
     identity = nextIdentity;
   }
   retryToken = token;
+  blockHost = host;
+  byId("block").hidden = !host || !byId("block-panel").hidden;
   byId("retry").hidden = !token;
   byId("check").hidden = state !== "unchecked" || !hostname;
   byId("verdict").dataset.state = state;
   byId("context").textContent = onNotice || state === "blocked" ? "This tab · Site notice" : hostname || "This tab";
   byId("result").textContent = title;
   let explanation = summary;
+  const {answered, total} = answerCount(answers);
+  if (state === "ok" && total) explanation = answered === total ? `All ${total} filters allowed this site.`
+    : `${answered} of ${total} filters answered, as usual on this network.`;
+  if (state === "partial" && missing?.length) explanation = `Allowed, but ${missing.join(" and ")} did not answer this time.`;
   if (state === "blocked" && provider) explanation = provider + " blocked this hostname.";
   if (provider === blockListLabel) explanation = "This site is on your own block list.";
   if (isPersonalProviderLabel(provider)) {
     const name = provider.slice("Custom ".length);
-    if (state === "partial") explanation = `Your ${name} profile allowed this site. Some public filters could not verify it.`;
+    if (state === "partial") explanation = `Your ${name} profile allowed this site. ${missing?.length ? missing.join(" and ") + " did not answer this time." : "Another filter found no address for it."}`;
     if (state === "unavailable") explanation = `Your required ${name} profile could not verify this site.`;
   }
   if (state === "exception" && rule) explanation = rule === hostname ? "Your exception for this hostname skipped the DNS check." : "Covered by the subdomain exception for " + rule + ".";
@@ -93,6 +101,20 @@ async function runCheck(button, message, progress) {
 }
 byId("retry").onclick = () => runCheck(byId("retry"), {type:"retry", token:retryToken}, "Checking again…");
 byId("check").onclick = () => runCheck(byId("check"), {type:"check-tab"}, "Checking this site…");
+function showBlockPanel(open) {
+  byId("block-panel").hidden = !open;
+  byId("block").hidden = open || !blockHost;
+  if (open) {
+    byId("block-question").textContent = `Block ${blockHost}?`;
+    byId("block-no").focus();
+  } else byId("block").focus();
+}
+byId("block").onclick = () => showBlockPanel(true);
+byId("block-no").onclick = () => showBlockPanel(false);
+byId("block-yes").onclick = async () => {
+  await runCheck(byId("block-yes"), {type:"block-tab", hostname:blockHost}, "Blocking this site…");
+  if (byId("feedback").textContent === "") byId("block-panel").hidden = true;
+};
 byId("open").onclick = async () => {
   try {
     await chrome.runtime.openOptionsPage();

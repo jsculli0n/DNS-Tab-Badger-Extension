@@ -21,8 +21,8 @@
       </ol>
       <section aria-labelledby="setup-filters-heading" hidden>
         <h2 id="setup-filters-heading" tabindex="-1">Family filters are on</h2>
-        <p>At least four public DNS filters check the sites you visit, including for adult content. A confirmed block from any enabled filter stops the visit.</p>
-        <p>You can choose additional providers under <strong>Protection → Your DNS filters</strong>.</p>
+        <p>At least three public DNS filters check the sites you visit, including for adult content. A confirmed block from any enabled filter stops the visit.</p>
+        <p>You can choose additional providers under <strong>DNS filters</strong> in settings.</p>
         <div class="actions setup-actions">
           <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
           <button class="button-primary" type="button" data-step="1">Continue</button>
@@ -31,7 +31,7 @@
       <section aria-labelledby="setup-profile-heading" hidden>
         <h2 id="setup-profile-heading" tabindex="-1">Personal DNS profile</h2>
         <p id="profile-info"></p>
-        <p class="inset">If public filters are often unreachable, connect a reachable Control D, NextDNS, or SafeDNS profile. Enable the categories you want to block in the provider’s dashboard. <a href="settings.html" target="_blank" rel="noopener">Open settings</a></p>
+        <p class="inset">If public filters are often unreachable, connect a reachable Control D, NextDNS, or SafeDNS profile. Enable the categories you want to block in the provider’s dashboard. <a href="settings.html#/filters" target="_blank" rel="noopener">Open settings</a></p>
         <div class="actions setup-actions">
           <button type="button" data-step="0">Back</button>
           <button class="button-primary" type="button" data-step="2">Continue</button>
@@ -40,18 +40,19 @@
       <section aria-labelledby="setup-protection-heading" hidden>
         <h2 id="setup-protection-heading" tabindex="-1">Set up protection</h2>
         <p id="setup-summary"></p>
-        <ul class="setup-options">
-          <li><strong>First-visit protection</strong> checks ordinary links before the site loads.</li>
-          <li><strong>Private windows</strong> are unfiltered until you allow the extension in Incognito or InPrivate.</li>
-          <li><strong>Strict search</strong> filters explicit search results and thumbnails.</li>
-          <li><strong>Commitment mode</strong> adds a 24-hour wait before protection can be weakened.</li>
-          <li><strong>Blocked sites</strong> lets you add your own sites and write your own block page.</li>
-          <li><strong>Settings lock</strong> lets you ask someone you trust to manage changes.</li>
-        </ul>
-        <p><a href="blocked.html#preview" target="_blank" rel="noopener">Preview the block notice</a></p>
+        <fieldset class="setup-options" id="setup-options">
+          <legend>Choose the protections you want</legend>
+          <label><input type="checkbox" name="firstVisit"><span>First-visit protection <span class="tag" data-state="on">Recommended</span><small>Checks a site before its page loads, not while it loads.</small></span></label>
+          <label><input type="checkbox" name="strictSearch"><span>Strict search<small>Hides explicit results on Google, Bing, Yahoo, DuckDuckGo and Brave Search.</small></span></label>
+          <label><input type="checkbox" name="embeds"><span>Embedded pages<small>Checks players and pages shown inside other sites.</small></span></label>
+          <label><input type="checkbox" name="youtube"><span>YouTube Restricted Mode<small>Hides videos YouTube marks as mature, and many harmless ones too.</small></span></label>
+          <label><input type="checkbox" name="commitment"><span>Commitment mode<small>New exceptions, turning off a filter, and removing the settings password take 24 hours.</small></span></label>
+        </fieldset>
+        <p class="inset" id="setup-note">These start right away. <strong>Turning any of them off later takes 24 hours.</strong> All except Commitment mode ask the browser for website access.</p>
+        <p>In settings you can also set a password, allow private windows, block your own sites and write your own block page.</p>
         <div class="actions setup-actions">
           <button type="button" data-step="1">Back</button>
-          <button class="button-primary" type="button" id="finish">Open protection checklist</button>
+          <button class="button-primary" type="button" id="finish">Finish</button>
         </div>
       </section>
       <p role="status" id="setup-status" class="feedback">Opening setup…</p>

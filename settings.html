@@ -36,73 +36,84 @@
       <nav class="settings-tabs" role="tablist" aria-label="Settings sections">
         <button id="tab-overview" role="tab" aria-controls="overview" aria-selected="true" tabindex="0" data-view="overview">Protection</button>
         <button id="tab-blocking" role="tab" aria-controls="blocking" aria-selected="false" tabindex="-1" data-view="blocking">Blocked sites</button>
+        <button id="tab-block-page" role="tab" aria-controls="block-page" aria-selected="false" tabindex="-1" data-view="block-page">Block page</button>
         <button id="tab-exceptions" role="tab" aria-controls="exceptions" aria-selected="false" tabindex="-1" data-view="exceptions">Exceptions</button>
-        <button id="tab-diagnostics" role="tab" aria-controls="diagnostics" aria-selected="false" tabindex="-1" data-view="diagnostics">Help &amp; checks</button>
-        <button id="tab-about" role="tab" aria-controls="about" aria-selected="false" tabindex="-1" data-view="about">About</button>
+        <button id="tab-filters" role="tab" aria-controls="filters" aria-selected="false" tabindex="-1" data-view="filters">DNS filters</button>
+        <button id="tab-help" role="tab" aria-controls="help" aria-selected="false" tabindex="-1" data-view="help">Help &amp; about</button>
       </nav>
     </aside>
 
     <div class="workspace-content">
       <section role="tabpanel" aria-labelledby="tab-overview" id="overview" class="view" tabindex="0">
         <header class="view-heading"><h2>Protection</h2></header>
-        <div id="health-card" class="result-panel health-panel" data-state="ready">
+        <div id="protection-summary" class="result-panel health-panel" data-state="ready">
           <span class="status-symbol" aria-hidden="true"></span>
-          <div>
-            <p class="result-label">Latest site check across tabs</p>
-            <div role="status">
-              <h3 id="health">Waiting for your first site check</h3>
-              <p id="health-time">Open a website to see a result.</p>
-            </div>
+          <div role="status">
+            <h3 id="summary-title">Checking your protection…</h3>
+            <p id="summary-next"></p>
           </div>
+          <button class="button-primary" type="button" id="summary-action" hidden></button>
         </div>
 
-        <section class="card" aria-labelledby="checklist-heading">
-          <h3 id="checklist-heading">Protection checklist</h3>
-          <p>Each protection is optional. First-visit protection, Strict search, Embedded pages, YouTube Restricted Mode and Commitment mode turn on right away and take 24 hours to turn off.</p>
+        <section class="card" aria-labelledby="content-heading">
+          <h3 id="content-heading">Stop unwanted content</h3>
+          <p>These turn on right away and take 24 hours to turn off.</p>
+          <div class="protections">
+            <div class="protection" data-protection="firstVisit">
+              <div class="protection-text"><h4>First-visit protection</h4><p>Checks a site before its page loads, not while it loads.</p></div>
+              <span class="tag" role="status">Checking…</span>
+              <div class="actions"></div>
+              <details class="more"><summary>More about first-visit protection</summary>
+                <p>Ordinary links and address-bar visits wait on a checking page until the filters approve them or an exception applies.</p>
+                <p>This needs website access. POST forms, restored pages, and pages served offline can start loading before a check finishes.</p>
+              </details>
+            </div>
+            <div class="protection" data-protection="strictSearch">
+              <div class="protection-text"><h4>Strict search</h4><p>Hides explicit results on Google, Bing, Yahoo, DuckDuckGo and Brave Search.</p></div>
+              <span class="tag" role="status">Checking…</span>
+              <div class="actions"></div>
+              <details class="more"><summary>More about strict search</summary>
+                <p>Forces strict SafeSearch, so explicit results and thumbnails are filtered. This needs website access.</p>
+                <p>Other search engines are not covered. You can add them to your <a href="#/blocking">block list</a>.</p>
+              </details>
+            </div>
+            <div class="protection" data-protection="embeds">
+              <div class="protection-text"><h4>Embedded pages</h4><p>Checks players and pages shown inside other sites.</p></div>
+              <span class="tag" role="status">Checking…</span>
+              <div class="actions"></div>
+              <details class="more"><summary>More about embedded pages</summary>
+                <p>Empties the embedded pages your filters or block list stop. This needs website access and sends the hostname of each embedded page to your DNS filters.</p>
+                <p>The first time a blocked page is embedded, part of it can appear before the check finishes. Images and videos hosted directly on an allowed page are not checked. If a site you need stops working, add an <a href="#/exceptions">exception</a> for the embedded hostname.</p>
+              </details>
+            </div>
+            <div class="protection" data-protection="youtube">
+              <div class="protection-text"><h4>YouTube Restricted Mode</h4><p>Hides videos YouTube marks as mature, and many harmless ones too.</p></div>
+              <span class="tag" role="status">Checking…</span>
+              <div class="actions"></div>
+              <details class="more"><summary>More about YouTube Restricted Mode</summary>
+                <p>Asks YouTube for its strictest Restricted Mode, which may also hide comments. This needs website access.</p>
+              </details>
+            </div>
+          </div>
+        </section>
 
-          <div class="settings-groups">
-            <details class="disclosure" data-protection="firstVisit">
-              <summary><span>First-visit protection</span><span class="tag" role="status">Checking…</span></summary>
-              <div class="disclosure-body">
-                <p>Hold ordinary links and address-bar visits on a checking page until the filters approve them or an exception applies.</p>
-                <p>Turning this on requests website access. POST forms, restored pages, and pages served offline can start loading before a check finishes.</p>
-              </div>
-            </details>
-
-            <details class="disclosure" data-protection="strictSearch">
-              <summary><span>Strict search</span><span class="tag" role="status">Checking…</span></summary>
-              <div class="disclosure-body">
-                <p>Force strict SafeSearch on Google, Bing, Yahoo, DuckDuckGo and Brave Search, so explicit results and thumbnails are filtered. This needs website access.</p>
-                <p>Other search engines are not covered. You can add them to your block list.</p>
-              </div>
-            </details>
-
-            <details class="disclosure" data-protection="embeds">
-              <summary><span>Embedded pages</span><span class="tag" role="status">Checking…</span></summary>
-              <div class="disclosure-body">
-                <p>Check pages and players embedded inside other sites, and empty the ones your filters or block list stop. This needs website access and sends the hostname of each embedded page to your DNS filters.</p>
-                <p>The first time a blocked page is embedded, part of it can appear before the check finishes. Images and videos hosted directly on an allowed page are not checked. If a site you need stops working, add an exception for the embedded hostname.</p>
-              </div>
-            </details>
-
-            <details class="disclosure" data-protection="youtube">
-              <summary><span>YouTube Restricted Mode</span><span class="tag" role="status">Checking…</span></summary>
-              <div class="disclosure-body">
-                <p>Ask YouTube for its strictest Restricted Mode, which hides videos YouTube marks as mature. It also hides many harmless videos, and may hide comments. This needs website access.</p>
-              </div>
-            </details>
-
-            <details class="disclosure" data-protection="commitment">
-              <summary><span>Commitment mode</span><span class="tag" role="status">Checking…</span></summary>
-              <div class="disclosure-body">
-                <p>Add a 24-hour wait to new or wider exceptions, turning off a DNS filter, and removing the settings password. Changes that add protection still apply right away.</p>
-              </div>
-            </details>
-
-            <details class="disclosure" id="lock-settings">
-              <summary><span>Settings lock</span><span class="tag" id="lock-state" role="status">Checking…</span></summary>
-              <div class="disclosure-body">
-                <p>Use a password to protect changes. A parent, caregiver, or someone you trust can keep the password. Anyone who controls the browser can still disable the extension or clear its data.</p>
+        <section class="card" aria-labelledby="commitment-heading">
+          <h3 id="commitment-heading">Make it harder to undo</h3>
+          <div class="protections">
+            <div class="protection" data-protection="commitment">
+              <div class="protection-text"><h4>Commitment mode</h4><p>Weakening your protection takes 24 hours, in case you change your mind.</p></div>
+              <span class="tag" role="status">Checking…</span>
+              <div class="actions"></div>
+              <details class="more"><summary>More about Commitment mode</summary>
+                <p>Adds the wait to new or wider exceptions, turning off a DNS filter, and removing the settings password. Changes that add protection still apply right away.</p>
+              </details>
+            </div>
+            <div class="protection" id="lock-settings">
+              <div class="protection-text"><h4>Settings lock</h4><p>Asks for a password before anyone changes these settings.</p></div>
+              <span class="tag" id="lock-state" role="status">Checking…</span>
+              <div class="actions"><button type="button" id="lock-settings-toggle" aria-expanded="false" aria-controls="lock-settings-panel">Set password</button></div>
+              <div class="protection-panel" id="lock-settings-panel" hidden>
+                <p>A parent, caregiver, or someone you trust can keep the password. Anyone who controls the browser can still disable the extension or clear its data.</p>
                 <form id="enable-lock" hidden>
                   <div class="form-grid">
                     <div>
@@ -128,109 +139,26 @@
                 </div>
                 <p id="lock-feedback" class="feedback" role="status"></p>
               </div>
-            </details>
+            </div>
+          </div>
+        </section>
 
-            <details class="disclosure" id="private-window-settings">
-              <summary><span>Private windows</span><span class="tag" id="private-window-state" role="status">Checking…</span></summary>
-              <div class="disclosure-body">
+        <section class="card" aria-labelledby="gaps-heading">
+          <h3 id="gaps-heading">Cover the gaps</h3>
+          <div class="protections">
+            <div class="protection" id="private-window-settings">
+              <div class="protection-text"><h4>Private windows</h4><p>Incognito and InPrivate windows are filtered only if you allow it.</p></div>
+              <span class="tag" id="private-window-state" role="status">Checking…</span>
+              <div class="actions"><button type="button" id="private-window-settings-toggle" aria-expanded="false" aria-controls="private-window-settings-panel">Show me how</button></div>
+              <div class="protection-panel" id="private-window-settings-panel" hidden>
                 <p>Browsers keep extensions out of Incognito and InPrivate windows until you allow them. Sites opened there are unfiltered while this is off.</p>
                 <p>On the extension’s details page, turn on <strong>Allow in Incognito</strong> in Chrome or <strong>Allow in InPrivate</strong> in Edge. The extension restarts, so reopen settings afterward. A stopped site in a private window leaves a blank tab; open the toolbar popup there to see why.</p>
                 <button type="button" id="open-extension-details">Open extension details</button>
                 <p id="private-window-feedback" class="feedback" role="status"></p>
               </div>
-            </details>
-
-            <details class="disclosure" id="personal-dns-settings">
-              <summary><span>Personal DNS profile</span><span class="tag" id="personal-dns-check" role="status">Checking…</span></summary>
-              <div class="disclosure-body">
-                <p>Connect a personal filtering profile from Control D, NextDNS, or SafeDNS. Enable the categories you want to block in your provider’s dashboard.</p>
-                <p id="profile-status" class="inset" role="status">Loading profile…</p>
-                <div id="profile-actions" class="actions" hidden>
-                  <button type="button" id="verify">Check connection</button>
-                  <button type="button" id="change">Request a switch</button>
-                </div>
-                <div id="pending" class="inset" hidden>
-                  <h4>Pending profile switch</h4>
-                  <p id="pending-status"></p>
-                  <div class="actions">
-                    <button class="button-primary" type="button" id="activate" disabled>Switch profile</button>
-                    <button type="button" id="cancel">Cancel request</button>
-                  </div>
-                </div>
-                <form id="settings" hidden>
-                  <div class="form-grid">
-                    <div>
-                      <label for="personal-provider">Provider</label>
-                      <select id="personal-provider"></select>
-                    </div>
-                    <div>
-                      <label for="profile-name">Connection name <span class="optional">(optional)</span></label>
-                      <input id="profile-name" maxlength="48" placeholder="Home">
-                    </div>
-                  </div>
-                  <div class="endpoint-field">
-                    <label for="endpoint">Personal DNS-over-HTTPS address</label>
-                    <input id="endpoint" type="password" autocomplete="off" spellcheck="false"
-                           aria-describedby="provider-hint connection-help" required>
-                  </div>
-                  <p class="form-hint"><span id="provider-hint"></span> <a id="provider-guide" target="_blank" rel="noopener noreferrer">Provider setup</a></p>
-                  <p id="connection-help" class="form-hint">The connection check looks up example.com.</p>
-                  <div class="actions">
-                    <button class="button-primary" type="submit" id="save-profile">Connect</button>
-                    <button type="button" id="close-form" hidden>Cancel</button>
-                  </div>
-                </form>
-                <p id="profile-feedback" class="feedback" role="status"></p>
-              </div>
-            </details>
+            </div>
           </div>
         </section>
-
-        <section class="card" aria-labelledby="filters-heading">
-          <h3 id="filters-heading">Your DNS filters</h3>
-          <p>Keep at least four public filters enabled. Each enabled filter receives the hostname. A confirmed block from any filter stops the site.</p>
-          <form id="filter-settings">
-            <fieldset class="provider-options" id="filter-options" disabled>
-              <legend class="sr-only">Public DNS filters</legend>
-              <div class="provider-grid">
-                <div>
-                  <h4>Always on</h4>
-                  <div class="provider-rows" id="required-filters"></div>
-                </div>
-                <div>
-                  <h4>Choose at least one</h4>
-                  <div class="provider-rows" id="additional-filters"></div>
-                </div>
-              </div>
-            </fieldset>
-            <div class="actions filter-actions">
-              <p id="filter-selection-status" role="status">Loading filters…</p>
-              <button class="button-primary" id="save-filters" type="submit" disabled>Save filters</button>
-            </div>
-            <p id="filter-wait" class="feedback" role="status"></p>
-            <div class="actions" id="filter-wait-actions" hidden>
-              <button type="button" id="cancel-filters">Keep the filter on</button>
-              <button type="button" id="confirm-filters">Confirm turning off</button>
-            </div>
-            <p id="filter-feedback" class="feedback" role="status"></p>
-          </form>
-          <div class="card-footer">
-            <dl class="answer-list">
-              <div><dt id="custom-name">Personal DNS</dt><dd class="tag" id="custom-status">Loading…</dd></div>
-            </dl>
-            <p class="form-hint">When connected, your personal DNS profile must also allow the site.</p>
-          </div>
-        </section>
-
-        <details class="card disclosure" id="cache-details">
-          <summary><span>Saved site checks</span></summary>
-          <div class="disclosure-body">
-            <p id="cache-summary" class="inset" role="status">Loading saved checks…</p>
-            <p>Approvals are saved for up to one hour per hostname, or five minutes when a provider is unavailable. Confirmed blocks are saved for up to 24 hours. Clear saved checks to check a site again on your next visit.</p>
-            <button type="button" id="clear-allowed">Clear saved checks</button>
-            <p id="cache-feedback" class="feedback" role="status"></p>
-          </div>
-        </details>
       </section>
 
       <section role="tabpanel" aria-labelledby="tab-blocking" id="blocking" class="view" tabindex="0" hidden>
@@ -252,9 +180,16 @@
           <div id="block-list" class="exception-list"></div>
           <p id="empty-block-list" class="empty-state" hidden>No blocked sites yet.</p>
         </section>
+      </section>
+
+      <section role="tabpanel" aria-labelledby="tab-block-page" id="block-page" class="view" tabindex="0" hidden>
+        <header class="view-heading">
+          <h2>Block page</h2>
+          <p>Choose what appears when a filter or your block list stops a site.</p>
+        </header>
         <section class="card" aria-labelledby="block-page-heading">
-          <h3 id="block-page-heading">Your block page</h3>
-          <p>Choose what appears when a filter or your block list stops a site. All of it is optional and stays in this browser. Anyone using this browser can see it.</p>
+          <h3 id="block-page-heading">What it shows</h3>
+          <p>All of it is optional and stays in this browser. Anyone using this browser can see it.</p>
           <form id="block-page-form">
             <label for="block-message">A message to yourself or your family</label>
             <textarea id="block-message" name="message" maxlength="300" rows="3"></textarea>
@@ -275,10 +210,16 @@
             <label class="check-label"><input type="checkbox" name="pause"> Offer a one-minute pause</label>
             <div class="actions">
               <button class="button-primary" type="submit">Save block page</button>
-              <a class="button-link" href="blocked.html#preview" target="_blank" rel="noopener">Preview</a>
+              <button type="button" id="preview-block-page">Preview</button>
             </div>
           </form>
           <p id="block-page-feedback" class="feedback" role="status"></p>
+        </section>
+        <section class="card" aria-labelledby="notices-heading">
+          <h3 id="notices-heading">Desktop notification</h3>
+          <p>A short notification also appears when a site is stopped. It never names the site.</p>
+          <button type="button" id="test">Send a test notification</button>
+          <p id="notification-feedback" class="feedback" role="status"></p>
         </section>
       </section>
 
@@ -287,7 +228,8 @@
           <h2>Site exceptions</h2>
           <p>Skip the extension’s checks for a hostname. Your network’s filters and your own block list still apply.</p>
         </header>
-        <p id="exception-delay-note" class="inset"></p>
+        <p id="delay-on" class="inset" hidden>Commitment mode is on. New exceptions and wider scopes wait 24 hours, then ask you to confirm.</p>
+        <p id="delay-off" class="inset" hidden>New exceptions apply right away. Turn on <a href="#/overview">Commitment mode</a> to make them wait 24 hours.</p>
 
         <section class="card" aria-labelledby="exception-heading">
           <h3 id="exception-heading">Add an exception</h3>
@@ -326,8 +268,113 @@
         </section>
       </section>
 
-      <section role="tabpanel" aria-labelledby="tab-diagnostics" id="diagnostics" class="view" tabindex="0" hidden>
-        <header class="view-heading"><h2>Help &amp; checks</h2></header>
+      <section role="tabpanel" aria-labelledby="tab-filters" id="filters" class="view" tabindex="0" hidden>
+        <header class="view-heading">
+          <h2>DNS filters</h2>
+          <p>Every site you open is checked with the filters you keep on here.</p>
+        </header>
+        <div id="health-card" class="result-panel health-panel" data-state="ready">
+          <span class="status-symbol" aria-hidden="true"></span>
+          <div>
+            <p class="result-label">Latest site check across tabs</p>
+            <div role="status">
+              <h3 id="health">Waiting for your first site check</h3>
+              <p id="health-time">Open a website to see a result.</p>
+            </div>
+          </div>
+        </div>
+
+        <section class="card" aria-labelledby="filters-heading">
+          <h3 id="filters-heading">Public filters</h3>
+          <p>Keep at least three public filters on. Each enabled filter receives the hostname. A confirmed block from any filter stops the site.</p>
+          <form id="filter-settings">
+            <fieldset class="provider-options" id="filter-options" disabled>
+              <legend class="sr-only">Public DNS filters</legend>
+              <div class="provider-grid">
+                <div>
+                  <h4>Always on</h4>
+                  <div class="provider-rows" id="required-filters"></div>
+                </div>
+                <div>
+                  <h4>Choose at least one</h4>
+                  <div class="provider-rows" id="additional-filters"></div>
+                </div>
+              </div>
+            </fieldset>
+            <div class="actions filter-actions">
+              <p id="filter-selection-status" role="status">Loading filters…</p>
+              <button class="button-primary" id="save-filters" type="submit" disabled>Save filters</button>
+            </div>
+            <p id="filter-wait" class="feedback" role="status"></p>
+            <div class="actions" id="filter-wait-actions" hidden>
+              <button type="button" id="cancel-filters">Keep the filter on</button>
+              <button type="button" id="confirm-filters">Confirm turning off</button>
+            </div>
+            <p id="filter-feedback" class="feedback" role="status"></p>
+          </form>
+          <div class="card-footer">
+            <dl class="answer-list">
+              <div><dt id="custom-name">Personal DNS</dt><dd class="tag" id="custom-status">Loading…</dd></div>
+            </dl>
+            <p class="form-hint">When connected, your personal DNS profile must also allow the site.</p>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="personal-heading" id="personal-dns-settings">
+          <div class="card-heading"><h3 id="personal-heading">Personal DNS profile</h3><span class="tag" id="personal-dns-check" role="status">Checking…</span></div>
+          <p>Connect a personal filtering profile from Control D, NextDNS, or SafeDNS. Enable the categories you want to block in your provider’s dashboard.</p>
+          <p id="profile-status" class="inset" role="status">Loading profile…</p>
+          <div id="profile-actions" class="actions" hidden>
+            <button type="button" id="verify">Check connection</button>
+            <button type="button" id="change">Request a switch</button>
+          </div>
+          <div id="pending" class="inset" hidden>
+            <h4>Pending profile switch</h4>
+            <p id="pending-status"></p>
+            <div class="actions">
+              <button class="button-primary" type="button" id="activate" disabled>Switch profile</button>
+              <button type="button" id="cancel">Cancel request</button>
+            </div>
+          </div>
+          <form id="settings" hidden>
+            <div class="form-grid">
+              <div>
+                <label for="personal-provider">Provider</label>
+                <select id="personal-provider"></select>
+              </div>
+              <div>
+                <label for="profile-name">Connection name <span class="optional">(optional)</span></label>
+                <input id="profile-name" maxlength="48" placeholder="Home">
+              </div>
+            </div>
+            <div class="endpoint-field">
+              <label for="endpoint">Personal DNS-over-HTTPS address</label>
+              <input id="endpoint" type="password" autocomplete="off" spellcheck="false"
+                     aria-describedby="provider-hint connection-help" required>
+            </div>
+            <p class="form-hint"><span id="provider-hint"></span> <a id="provider-guide" target="_blank" rel="noopener noreferrer">Provider setup</a></p>
+            <p id="connection-help" class="form-hint">The connection check looks up example.com.</p>
+            <div class="actions">
+              <button class="button-primary" type="submit" id="save-profile">Connect</button>
+              <button type="button" id="close-form" hidden>Cancel</button>
+            </div>
+          </form>
+          <p id="profile-feedback" class="feedback" role="status"></p>
+        </section>
+
+        <details class="card disclosure" id="cache-details">
+          <summary><span>Saved site checks</span></summary>
+          <div class="disclosure-body">
+            <p id="cache-summary" class="inset" role="status">Loading saved checks…</p>
+            <p>Approvals are saved for up to one hour per hostname, or five minutes when a provider is unavailable. Confirmed blocks are saved for up to 24 hours. Clear saved checks to check a site again on your next visit.</p>
+            <button type="button" id="clear-allowed">Clear saved checks</button>
+            <p id="cache-feedback" class="feedback" role="status"></p>
+          </div>
+        </details>
+      </section>
+
+      <section role="tabpanel" aria-labelledby="tab-help" id="help" class="view" tabindex="0" hidden>
+        <header class="view-heading"><h2>Help &amp; about</h2></header>
         <section class="card" aria-labelledby="domain-heading">
           <h3 id="domain-heading">Check a site</h3>
           <p>Send a hostname to your enabled providers for a fresh check. This also works for sites with an exception.</p>
@@ -346,32 +393,10 @@
             <dl id="domain-answers" class="answer-list" aria-label="DNS provider replies" hidden></dl>
           </div>
         </section>
-        <div class="card-grid">
-          <section class="card" aria-labelledby="notices-heading">
-            <h3 id="notices-heading">Block notices</h3>
-            <p>See what a stopped tab looks like or send a test desktop notification.</p>
-            <div class="actions">
-              <a class="button-link" href="blocked.html#preview" target="_blank" rel="noopener">Preview blocked page</a>
-              <button type="button" id="test">Test notification</button>
-            </div>
-            <p id="notification-feedback" class="feedback" role="status"></p>
-          </section>
-          <section class="card" aria-labelledby="setup-heading">
-            <h3 id="setup-heading">Getting started</h3>
-            <p>Walk through the filters, personal DNS profiles, and the protection checklist.</p>
-            <a class="button-link" id="setup-link" href="setup.html" target="_blank" rel="noopener">Setup guide</a>
-          </section>
-        </div>
-      </section>
-
-      <section role="tabpanel" aria-labelledby="tab-about" id="about" class="view" tabindex="0" hidden>
-        <header class="view-heading"><h2>About DNS Tab Badger</h2></header>
-        <section class="card about-intro" aria-label="Extension information">
-          <img src="icon.png" alt="" width="64" height="64">
-          <div>
-            <p id="installed-version" class="tag"></p>
-            <p>Check the sites you open against family DNS filters and an optional personal DNS profile.</p>
-          </div>
+        <section class="card" aria-labelledby="setup-heading">
+          <h3 id="setup-heading">Getting started</h3>
+          <p>Walk through the filters, personal DNS profiles and optional protections again.</p>
+          <a class="button-link" id="setup-link" href="setup.html" target="_blank" rel="noopener">Setup guide</a>
         </section>
         <section class="card" aria-labelledby="privacy-heading">
           <h3 id="privacy-heading">What the filters see</h3>
@@ -391,35 +416,21 @@
             <a class="button-link" href="https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues" target="_blank" rel="noopener noreferrer">Report an issue</a>
           </div>
         </section>
+        <section class="card about-intro" aria-label="Extension information">
+          <img src="icon.png" alt="" width="64" height="64">
+          <div>
+            <p id="installed-version" class="tag"></p>
+            <p>Check the sites you open against family DNS filters and an optional personal DNS profile.</p>
+          </div>
+        </section>
       </section>
     </div>
 
-    <dialog id="exception-dialog" aria-labelledby="exception-title" aria-describedby="exception-prompt">
-      <h2 id="exception-title">Save this exception?</h2>
-      <p id="exception-prompt"></p>
+    <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
       <form method="dialog" class="actions">
-        <button value="cancel" autofocus>Cancel</button><button class="button-primary" value="confirm">Save exception</button>
-      </form>
-    </dialog>
-    <dialog id="block-dialog" aria-labelledby="block-title" aria-describedby="block-prompt">
-      <h2 id="block-title">Block this site?</h2>
-      <p id="block-prompt"></p>
-      <form method="dialog" class="actions">
-        <button value="cancel" autofocus>Cancel</button><button class="button-primary" value="confirm">Block site</button>
-      </form>
-    </dialog>
-    <dialog id="confirm-change" aria-labelledby="confirm-title" aria-describedby="confirm-description">
-      <h2 id="confirm-title">Start the 24-hour wait?</h2>
-      <p id="confirm-description">Your current profile stays active. After 24 hours, select Switch profile to finish. You can cancel the request before switching.</p>
-      <form method="dialog" class="actions">
-        <button value="cancel" autofocus>Cancel</button><button class="button-primary" value="confirm">Start wait</button>
-      </form>
-    </dialog>
-    <dialog id="remove-password-dialog" aria-labelledby="remove-password-title" aria-describedby="remove-password-description">
-      <h2 id="remove-password-title">Remove the settings password?</h2>
-      <p id="remove-password-description">Anyone using this browser profile will be able to change your filters and exceptions.</p>
-      <form method="dialog" class="actions">
-        <button value="cancel" autofocus>Cancel</button><button class="button-primary" value="confirm">Remove password</button>
+        <button id="confirm-no" value="cancel" autofocus></button><button class="button-primary" id="confirm-yes" value="confirm"></button>
       </form>
     </dialog>
   </main>

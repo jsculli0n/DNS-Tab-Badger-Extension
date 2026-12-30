@@ -18,20 +18,20 @@ Keep the extracted folder in place. To update and keep your settings, extract th
 
 ## Set up protection
 
-In the toolbar popup, choose **Open settings**. The **Protection checklist** shows which options are set up.
+In the toolbar popup, choose **Open settings**. The setup guide can turn on the optional protections for you, and **Protection** shows what is on and suggests a next step.
 
 1. Turn on **First-visit protection** to check ordinary links before the page loads.
 2. If public filters are often unreachable, connect a personal DNS profile you can reach and enable the categories you want to block in the provider’s dashboard.
 3. Choose the optional protections that suit you: **Strict search**, **Embedded pages**, **YouTube Restricted Mode** and **Commitment mode**.
-4. Under **Blocked sites**, add sites you want to avoid and write your own block page.
-5. Set a **Settings lock** password to protect changes to your filters, site exceptions, and first-visit protection. Someone you trust can keep the password for your own browser. A parent or caregiver can keep it for a family browser.
-6. Open **Help & checks** to preview the block notice. On a block, **Leave this site** opens a new tab page and **Close tab** exits directly. **Show details** reveals the hostname.
+4. Under **Blocked sites**, add sites you want to avoid, or choose **Block this site** in the popup. Write your own message under **Block page**.
+5. Under **Protection**, set a **Settings lock** password to protect changes to your filters, site exceptions, and first-visit protection. Someone you trust can keep the password for your own browser. A parent or caregiver can keep it for a family browser.
+6. Open **Block page** to preview the block notice. On a block, **Leave this site** opens a new tab page and **Close tab** exits directly. **Show details** reveals the hostname.
 
 Apply these settings in each browser profile your family uses. Settings unlock for the current settings tab until you close or reload it. Anyone who controls the browser can disable the extension or clear its data.
 
 ### Optional protections
 
-Each of these is off until you turn it on. Turning one on applies right away. Turning it off takes 24 hours: request it, wait, and confirm. A request that nobody confirms within the following 24 hours lapses.
+Each of these is off until you turn it on. Turning one on applies right away. Turning it off takes 24 hours: request it, wait, and confirm that you still want it. Nothing turns off by itself, and a request that nobody confirms within the following 24 hours lapses. Exceptions, filters, blocked sites, the settings password and personal profile switches follow the same rule whenever they have to wait.
 
 | Protection | What it does |
 | --- | --- |
@@ -55,35 +55,38 @@ Another browser, browser profile, app or device is not covered. Anyone who contr
 
 ### Private windows
 
-Chrome and Edge keep extensions out of Incognito and InPrivate windows until you allow them, so sites opened there are unfiltered by default. In **Protection checklist → Private windows**, open the extension details and turn on **Allow in Incognito** or **Allow in InPrivate**. Browsers cannot show extension pages in private windows, so a stopped site leaves a blank tab with the badge and a desktop notification. Open the popup to see the reason.
+Chrome and Edge keep extensions out of Incognito and InPrivate windows until you allow them, so sites opened there are unfiltered by default. Under **Protection → Private windows**, open the extension details and turn on **Allow in Incognito** or **Allow in InPrivate**. Browsers cannot show extension pages in private windows, so a stopped site leaves a blank tab with the badge and a desktop notification. Open the popup to see the reason.
 
 ## Toolbar badge
 
 | Badge | Meaning |
 | --- | --- |
 | **OK** (green) | The filters allowed the site |
-| **~** (amber) | Allowed, but some filters could not verify it |
+| **~** (amber) | Allowed, but a filter that usually answers did not |
 | **STOP** (red) | A filter blocked the site |
 | **?** (amber) | A filter could not find the domain or refused the lookup |
 | **!** (amber or red) | The site could not be verified, or the check failed |
 | **EX** (blue) | A saved exception applied |
 
+A filter counts as usual when it has answered in the last seven days. Filters your network never reaches do not turn the badge amber. The popup shows how many answered.
+
 A tab that was open before the extension started has no badge. Open the popup and choose **Check this site**.
 
 ## DNS providers
 
-Choose your public providers in **Protection > Your DNS filters**. Keep at least four enabled. Changes clear saved checks and are covered by Settings lock. In Commitment mode, turning a filter off takes 24 hours.
+Choose your public providers in **DNS filters**. Keep at least three enabled. If you turn off the only filter your network can reach, sites are paused, and settings warn you first. Changes clear saved checks and are covered by Settings lock. In Commitment mode, turning a filter off takes 24 hours.
 
 | Always enabled | Choose at least one |
 | --- | --- |
-| Control D Family Friendly | AdGuard Family (selected by default) |
-| CleanBrowsing Family | [Cisco OpenDNS FamilyShield](https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https) |
-| Cloudflare Families | [CIRA Canadian Shield Family](https://www.cira.ca/en/canadian-shield/configure/summary-cira-canadian-shield-dns-resolver-addresses/) |
+| CleanBrowsing Family | Control D Family Friendly (selected by default) |
+| Cloudflare Families | AdGuard Family (selected by default) |
+| | [Cisco OpenDNS FamilyShield](https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https) |
+| | [CIRA Canadian Shield Family](https://www.cira.ca/en/canadian-shield/configure/summary-cira-canadian-shield-dns-resolver-addresses/) |
 | | [DNS4EU Child Protection](https://joindns4.eu/for-public) |
 
 ### Connect a personal DNS profile
 
-Open **Protection → Personal DNS profile**, choose a provider, enter your address and select **Connect**. The test looks up `example.com` through that profile.
+Open **DNS filters → Personal DNS profile**, choose a provider, enter your address and select **Connect**. The test looks up `example.com` through that profile.
 
 | Provider | Address and block response |
 | --- | --- |
@@ -91,13 +94,13 @@ Open **Protection → Personal DNS profile**, choose a provider, enter your addr
 | NextDNS | Copy the DoH URL or profile ID from **Setup**. Turn off **Block Page** so blocked lookups return a zero address. [NextDNS dashboard](https://my.nextdns.io/) |
 | SafeDNS | Copy the **Encrypted DNS** policy URL. SafeDNS also supports the base DoH address for a network registered in your dashboard. Select **Empty DNS answer** for the policy’s block page so the extension can stop blocked visits. [Encrypted DNS setup](https://docs.safedns.com/books/installation-guides/page/encrypted-dns-setup-dohdot) · [Block page setup](https://docs.safedns.com/books/installation-guides/page/block-page-setup) |
 
-To change profiles, choose **Request a switch**. The current profile stays active during the 24-hour wait. Afterward, choose **Switch profile** to check and activate the new connection.
+To change profiles, choose **Request a switch**. The current profile stays active during the 24-hour wait. Afterward, choose **Switch profile** and confirm to check and activate the new connection. The request lapses if you do not confirm within the next 24 hours.
 
 ## How filtering works
 
 Fresh checks ask the enabled public filters and your connected personal DNS profile in parallel. **A confirmed block from any enabled provider stops the visit**, even when another provider allows it.
 
-Public filters that fail or time out appear as unavailable. Your connected personal DNS profile must allow the site and can verify it when all public filters are unreachable. If you use only public filters, at least one must allow the site. Unverified checks and plain DNS `NXDOMAIN` or `REFUSED` replies show a retry notice. Open **How was this decided?** in the toolbar popup to see the replies for the current tab. For a fresh lookup with a per-provider breakdown, use **Help & checks → Check a site**.
+Public filters that fail or time out appear as unavailable. Your connected personal DNS profile must allow the site and can verify it when all public filters are unreachable. If you use only public filters, at least one must allow the site. Unverified checks and plain DNS `NXDOMAIN` or `REFUSED` replies show a retry notice. Open **How was this decided?** in the toolbar popup to see the replies for the current tab. For a fresh lookup with a per-provider breakdown, use **Help & about → Check a site**.
 
 ### First-visit protection and coverage
 
@@ -112,17 +115,17 @@ Turning off First-visit protection releases its optional website access unless a
 - Up to 128 recent sites are kept. When the list is full, the site used least recently is dropped.
 - Full approvals are cached for up to one hour per hostname and reused across pages and refreshes. An approval with an unavailable provider is cached for up to five minutes. When a provider responds on another check, affected approvals are rechecked on the next visit.
 - Confirmed blocks, including zero-address replies and explicit DNS policy blocks, are cached for up to 24 hours.
-- Switching profiles clears saved checks. After editing a provider rule, clear checks under **Protection > Saved site checks**. Manual checks and **Retry** ask for fresh answers.
+- Switching profiles clears saved checks. After editing a provider rule, clear checks under **DNS filters > Saved site checks**. Manual checks and **Retry** ask for fresh answers.
 
 ### Site exceptions
 
 Under **Exceptions**, add a hostname by itself or include its subdomains. Exceptions apply across personal DNS profiles in the installation. Network DNS still applies, and manual checks still ask the enabled providers.
 
-Turn on **Commitment mode** under **Protection** to wait 24 hours before applying a new or broader exception. In **Pending exceptions**, select **Apply** once it is ready or cancel at any time. Existing exceptions keep their scope during that wait. You can narrow or remove them immediately. Pending requests keep their original deadlines across browser restarts.
+Turn on **Commitment mode** under **Protection** to wait 24 hours before applying a new or broader exception. In **Pending exceptions**, select **Apply** and confirm once it is ready, or cancel at any time. It lapses if you do not confirm within the next 24 hours. Existing exceptions keep their scope during that wait. You can narrow or remove them immediately. Pending requests keep their original deadlines across browser restarts.
 
 ## Privacy and support
 
-DNS lookups send the hostname to the enabled DNS providers. The extension stores settings and exceptions in your browser profile, with recent site checks kept for the browser session. Read the [privacy policy](PRIVACY.md) here or open **Privacy policy** in the extension popup. For bug reports, open a [GitHub issue](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues) and leave out private URLs, passwords, and personal resolver IDs or tokens.
+DNS lookups send the hostname to the enabled DNS providers. The extension stores settings and exceptions in your browser profile, with recent site checks kept for the browser session. Read the [privacy policy](PRIVACY.md) here or open it from **Help & about** in settings. For bug reports, open a [GitHub issue](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues) and leave out private URLs, passwords, and personal resolver IDs or tokens.
 
 ## Run the tests
 

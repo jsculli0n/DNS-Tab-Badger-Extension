@@ -29,8 +29,16 @@
       </div>
     </details>
     <p id="feedback" class="feedback" role="status"></p>
+    <section id="block-panel" class="inset" aria-labelledby="block-question" hidden>
+      <h2 id="block-question"></h2>
+      <p>It covers all subdomains and starts now. Removing it later takes 24 hours.</p>
+      <div class="actions">
+        <button id="block-no" type="button">Cancel</button>
+        <button id="block-yes" class="button-primary" type="button">Block site</button>
+      </div>
+    </section>
     <footer>
-      <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+      <button id="block" type="button" hidden>Block this site</button>
       <button id="open" class="button-primary" type="button">Open settings</button>
     </footer>
   </main>
