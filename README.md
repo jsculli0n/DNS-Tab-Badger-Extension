@@ -63,7 +63,7 @@ Chrome and Edge keep extensions out of Incognito and InPrivate windows until you
 | --- | --- |
 | **OK** (green) | The filters allowed the site |
 | **~** (amber) | Allowed, but a filter that usually answers did not |
-| **STOP** (red) | A filter blocked the site |
+| **NO** (red) | A filter blocked the site |
 | **?** (amber) | A filter could not find the domain or refused the lookup |
 | **!** (amber or red) | The site could not be verified, or the check failed |
 | **EX** (blue) | A saved exception applied |

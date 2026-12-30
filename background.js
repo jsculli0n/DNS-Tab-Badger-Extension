@@ -55,7 +55,7 @@ const healthLabels = {
   ready: ["", "Waiting for a site check"],
   ok: ["OK", "Site allowed", colors.positive],
   partial: ["~", "Site allowed, but a usual filter did not answer", colors.caution],
-  blocked: ["STOP", "Site blocked", colors.critical],
+  blocked: ["NO", "Site blocked", colors.critical],
   nxdomain: ["?", "Domain not found", colors.caution],
   refused: ["?", "Lookup refused", colors.caution],
   exception: ["EX", "Site exception applied", colors.progress],
