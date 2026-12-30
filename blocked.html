@@ -22,8 +22,17 @@
       </div>
       <div class="actions">
         <button class="button-primary" type="button" id="new-tab">Leave this site</button>
+        <button type="button" id="destination" hidden></button>
         <button type="button" id="close-tab" hidden>Close tab</button>
         <button type="button" id="retry" hidden>Retry check</button>
+      </div>
+      <div class="actions" id="support" hidden>
+        <button type="button" id="pause" hidden>Take a minute</button>
+        <a class="button-link" id="contact" target="_blank" rel="noopener noreferrer" hidden></a>
+      </div>
+      <div class="inset" id="pause-panel" hidden>
+        <p id="pause-time" role="timer"></p>
+        <p id="pause-text" role="status"></p>
       </div>
       <details class="disclosure" id="details" hidden>
         <summary>Show details</summary>

@@ -1,3 +1,5 @@
+import {blockListLabel} from "./block-list.js";
+import {contactLink, readBlockPage} from "./block-page.js";
 import {setStatus} from "./result-view.js";
 
 const id = key => document.getElementById(key);
@@ -22,6 +24,47 @@ function showNotice(state, title, reason) {
   document.title = title + " · DNS Tab Badger";
 }
 
+const encouragement = id("encouragement").textContent;
+let pauseTimer;
+
+function endPause() {
+  clearInterval(pauseTimer);
+  id("pause-panel").hidden = true;
+}
+
+async function showPersonalPage() {
+  const {message, destination, contactName, contact, pause} = await readBlockPage();
+  id("encouragement").textContent = message || encouragement;
+  id("destination").hidden = !destination;
+  if (destination) {
+    id("destination").textContent = "Go to " + new URL(destination).hostname.replace(/^www\./, "");
+    id("destination").onclick = () => location.assign(destination);
+  }
+  id("contact").hidden = !contact;
+  if (contact) {
+    id("contact").textContent = contactName ? `Contact ${contactName} · ${contact}` : `Contact ${contact}`;
+    id("contact").href = contactLink(contact);
+  }
+  id("pause").hidden = !pause;
+  id("support").hidden = !pause && !contact;
+}
+
+id("pause").addEventListener("click", () => {
+  endPause();
+  const ends = Date.now() + 60_000;
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
+    id("pause-time").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    if (left) return;
+    clearInterval(pauseTimer);
+    id("pause-text").textContent = "That’s a minute. Choose where you’d like to go next.";
+  };
+  id("pause-panel").hidden = false;
+  id("pause-text").textContent = "Breathe slowly. You don’t need to decide anything right now.";
+  tick();
+  pauseTimer = setInterval(tick, 250);
+});
+
 async function load() {
   const hash = location.hash;
   const preview = hash === "#preview";
@@ -33,16 +76,21 @@ async function load() {
   id("blocked-site").textContent = "";
   id("close-tab").hidden = true;
   id("encouragement").hidden = true;
+  id("destination").hidden = true;
+  id("support").hidden = true;
+  endPause();
   showNotice("ready", "Site stopped", "Opening the notice…");
   const info = preview ? {hostname: "example.com", result: "blocked"} : await send("details");
   if (hash !== location.hash) return;
   const blocked = info.result === "blocked";
+  if (blocked) await showPersonalPage().catch(() => {});
+  if (hash !== location.hash) return;
   id("encouragement").hidden = !blocked;
   id("close-tab").hidden = !blocked;
   id("details").hidden = false;
   id("blocked-site").textContent = [info.hostname, info.provider].filter(Boolean).join(" · ");
   const [title, reason] = preview ? ["Block notice preview", "Open Show details to see the example hostname."]
-    : messages[info.result];
+    : info.provider === blockListLabel ? ["Site blocked", "This site is on your own block list."] : messages[info.result];
   showNotice(info.result, title, reason);
   id("retry").hidden = preview || blocked;
 }

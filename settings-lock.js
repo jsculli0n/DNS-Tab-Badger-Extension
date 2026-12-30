@@ -1,3 +1,6 @@
+import {exceptionSettings} from "./exceptions.js";
+import {cancelChange, finishChange, pendingChange, requestChange} from "./pending-changes.js";
+
 const key = "settingsLock";
 const grantKey = "unlockedSettingsDocument";
 async function derive(password, salt) {
@@ -9,7 +12,7 @@ export async function settingsAccess(type, password, documentId) {
   const lock = (await chrome.storage.local.get(key))[key];
   const grant = (await chrome.storage.session.get(grantKey))[grantKey];
   const unlocked = !lock || (Boolean(documentId) && grant === documentId);
-  if (type === "lock-status") return {enabled:Boolean(lock), unlocked};
+  if (type === "lock-status") return {enabled:Boolean(lock), unlocked, pending: lock ? await pendingChange(key) : null};
   if (type === "unlock") {
     if (!documentId || !lock || typeof password !== "string") throw Error("Reopen settings and try again.");
     const check = await derive(password, lock.salt);
@@ -24,9 +27,17 @@ export async function settingsAccess(type, password, documentId) {
     const hash = await derive(password, salt);
     await chrome.storage.session.remove(grantKey);
     await chrome.storage.local.set({[key]:{salt,hash}});
+  } else if (type === "keep-lock") {
+    await cancelChange(key);
+  } else if (type === "disable-lock" && (await exceptionSettings()).exceptionDelay.enabled &&
+      !(Date.now() >= (await pendingChange(key))?.availableAt)) {
+    return requestChange(key);
   } else if (type === "lock-now" || type === "disable-lock") {
     await chrome.storage.session.remove(grantKey);
-    if (type === "disable-lock") await chrome.storage.local.remove(key);
+    if (type === "disable-lock") {
+      await chrome.storage.local.remove(key);
+      await finishChange(key);
+    }
   }
   return {};
 }

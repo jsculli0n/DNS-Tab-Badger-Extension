@@ -8,6 +8,17 @@ const answerLabels = {
   "no-address": "No address"
 };
 
+export async function send(message) {
+  const response = await chrome.runtime.sendMessage(message);
+  if (!response) throw new Error("The extension did not respond. Reopen this panel and try again.");
+  if (response.error) throw new Error(response.error);
+  return response;
+}
+
+export function formatTime(time) {
+  return new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+}
+
 export function answerLabel(result) {
   return Object.hasOwn(answerLabels, result) ? answerLabels[result] : "Unknown reply";
 }

@@ -1,4 +1,5 @@
 import {renderAnswers, setStatus} from "./result-view.js";
+import {blockListLabel} from "./block-list.js";
 import {isPersonalProviderLabel} from "./providers.js";
 
 const byId = id => document.getElementById(id);
@@ -44,6 +45,7 @@ function render({verdict, onNotice, retryToken:token, lockEnabled}) {
   byId("result").textContent = title;
   let explanation = summary;
   if (state === "blocked" && provider) explanation = provider + " blocked this hostname.";
+  if (provider === blockListLabel) explanation = "This site is on your own block list.";
   if (isPersonalProviderLabel(provider)) {
     const name = provider.slice("Custom ".length);
     if (state === "partial") explanation = `Your ${name} profile allowed this site. Some public filters could not verify it.`;

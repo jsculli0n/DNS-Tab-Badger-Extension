@@ -1,4 +1,4 @@
-import {setStatus} from "./result-view.js";
+import {formatTime, setStatus} from "./result-view.js";
 
 const id = name => document.getElementById(name);
 const accessPage = id("access-page");
@@ -19,7 +19,7 @@ let actionInProgress = false;
 let revision = 0;
 async function render() {
   const generation = ++revision;
-  const {enabled,unlocked} = await send("lock-status");
+  const {enabled,unlocked,pending} = await send("lock-status");
   if (generation !== revision) return;
   if (!unlocked && shown) { location.reload(); return; }
   const openingLockPage = lockPage.hidden;
@@ -30,6 +30,10 @@ async function render() {
   setStatus(id("lock-state"), enabled ? "Password set" : "Off", enabled ? "on" : "ready");
   id("enable-lock").hidden = enabled;
   id("lock-actions").hidden = !enabled;
+  id("keep-lock").hidden = !pending;
+  setStatus(id("lock-wait"), !pending ? "" : Date.now() < pending.availableAt
+    ? `Commitment mode is on. You can remove the password after ${formatTime(pending.availableAt)}.`
+    : "The wait is over. Choose Remove password to finish, or the request lapses after a day.", "waiting");
   if (unlocked) { shown = true; await import("./settings.js"); }
   else if (openingLockPage) id("password").focus();
 }
@@ -47,13 +51,13 @@ async function act(type, password) {
   const feedback = type === "unlock" ? unlockStatus : lockFeedback;
   setStatus(feedback, type === "unlock" ? "Checking password…" : "Saving change…", "checking");
   try {
-    await send(type,password);
+    const {availableAt} = await send(type,password);
     id("unlock").reset();
     id("enable-lock").reset();
     feedback.textContent = "";
     await render();
     if (type === "unlock") id("tab-overview").focus();
-    if (type === "disable-lock") {
+    if (type === "disable-lock" && !availableAt) {
       setStatus(lockFeedback, "Settings password removed.", "ok");
       id("new-password").focus();
     }
@@ -82,6 +86,7 @@ id("enable-lock").onsubmit = event => {
   void act("enable-lock", id("new-password").value);
 };
 id("lock-now").onclick = () => void act("lock-now");
+id("keep-lock").onclick = () => void act("keep-lock");
 id("disable-lock").onclick = () => {
   removeDialog.returnValue = "cancel";
   removeDialog.showModal();
@@ -91,7 +96,7 @@ removeDialog.addEventListener("close", () => {
 });
 chrome.storage.onChanged.addListener((changes,area) => {
   if (actionInProgress) return;
-  if ((area === "local" && changes.settingsLock) || (area === "session" && changes.unlockedSettingsDocument)) {
+  if ((area === "local" && (changes.settingsLock || changes.pendingChanges)) || (area === "session" && changes.unlockedSettingsDocument)) {
     void render().catch(showAccessError);
   }
 });

@@ -31,6 +31,9 @@ const grants = new Set([...webOrigins, ...resolverOrigins]);
 const ruleLog = [];
 let dynamicRules = [{id: 1}];
 let sessionRules = [];
+const enabledRulesets = new Set();
+const frames = new Map();
+const emptiedFrames = [];
 const alarms = new Map();
 let reloaded = false;
 const badge = {};
@@ -60,6 +63,11 @@ globalThis.chrome = {
   },
   declarativeNetRequest: {
     async getDynamicRules() { return dynamicRules; },
+    async getEnabledRulesets() { return [...enabledRulesets]; },
+    async updateEnabledRulesets({enableRulesetIds, disableRulesetIds}) {
+      for (const id of enableRulesetIds) enabledRulesets.add(id);
+      for (const id of disableRulesetIds) enabledRulesets.delete(id);
+    },
     async getSessionRules() { return sessionRules; },
     async updateDynamicRules(changes) { ruleLog.push("dynamic"); dynamicRules = updatedRules(dynamicRules, changes); },
     async updateSessionRules(changes) { ruleLog.push("session"); sessionRules = updatedRules(sessionRules, changes); }
@@ -71,7 +79,9 @@ globalThis.chrome = {
     async create(name, {when}) { alarms.set(name, {scheduledTime: when}); },
     async clear(name) { return alarms.delete(name); }
   },
-  webNavigation: {onBeforeNavigate, onCommitted: event(), onErrorOccurred: event()},
+  webNavigation: {onBeforeNavigate, onCommitted: event(), onErrorOccurred: event(),
+    async getFrame({frameId}) { return frames.get(frameId) ?? null; }},
+  scripting: {async executeScript({target}) { emptiedFrames.push(...target.frameIds); }},
   tabs: {
     onRemoved: event(),
     async get() { return {...tab}; },
@@ -129,6 +139,29 @@ function send(type, values = {}, url = getURL("settings.html"), documentId = "se
     assert.equal(onMessage.emit({type, ...values}, sender, resolve), true);
   });
 }
+
+const day = 24 * 60 * 60_000;
+const change = (name, action) => send("change-protection", {name, action});
+
+// Moves a saved request to the end of its wait.
+async function endWait(key) {
+  const {pendingChanges} = await local.get("pendingChanges");
+  pendingChanges[key].availableAt = Date.now();
+  await local.set({pendingChanges});
+}
+
+async function turnOff(name) {
+  await change(name, "request");
+  await endWait(name);
+  return change(name, "confirm");
+}
+
+const gateState = ({firstVisit: {enabled, releasable}, error, reloading}) =>
+  error ? {error} : {enabled, releasable, ...(reloading && {reloading})};
+const setGate = async enabled => {
+  const reply = await (enabled ? change("firstVisit", "enable") : turnOff("firstVisit"));
+  return reply.error ? reply : gateState(reply);
+};
 
 function check(domain) {
   return send("check-domain", {domain: `https://${domain}`});
@@ -411,20 +444,20 @@ test("first-visit turns off, releases only broad access and can be re-enabled", 
   sessionRules = [{id: 2}];
   for (const origin of webOrigins) grants.add(origin);
   ruleLog.length = 0;
-  assert.deepEqual(await send("set-first-visit", {enabled: false}), {enabled: false, websiteAccess: false});
-  assert.deepEqual(ruleLog, ["dynamic", "session", "permissions"]);
+  assert.deepEqual(await setGate(false), {enabled: false, releasable: false});
+  assert.deepEqual(ruleLog.filter((entry, i) => entry !== ruleLog[i - 1]), ["dynamic", "session", "permissions"]);
   assert.deepEqual([...grants], resolverOrigins);
-  assert.match((await send("set-first-visit", {enabled: true})).error, /Allow website access/);
+  assert.match((await setGate(true)).error, /Allow website access/);
   for (const origin of webOrigins) grants.add(origin);
-  assert.deepEqual(await send("set-first-visit", {enabled: true}), {enabled: true, websiteAccess: true});
+  assert.deepEqual(await setGate(true), {enabled: true, releasable: false});
 
   const remove = chrome.permissions.remove;
   t.mock.method(chrome.permissions, "remove", async () => false);
-  assert.match((await send("set-first-visit", {enabled: false})).error, /couldn’t be released/);
-  assert.deepEqual(await send("first-visit-status"), {enabled: false, websiteAccess: true});
+  assert.match((await setGate(false)).error, /couldn’t be released/);
+  assert.deepEqual(gateState(await send("protection-status")), {enabled: false, releasable: true});
   t.mock.restoreAll();
   assert.equal(chrome.permissions.remove, remove);
-  assert.deepEqual(await send("set-first-visit", {enabled: false}), {enabled: false, websiteAccess: false});
+  assert.deepEqual(gateState(await change("firstVisit", "release")), {enabled: false, releasable: false});
 });
 
 test("upgrade removes leftover access for an off gate and a pending resume cannot recreate a rule", async () => {
@@ -437,26 +470,26 @@ test("upgrade removes leftover access for an off gate and a pending resume canno
   assert.deepEqual(sessionRules, []);
 
   for (const origin of webOrigins) grants.add(origin);
-  await send("set-first-visit", {enabled: true});
+  await setGate(true);
   const {permitResume} = await import("../first-visit.js");
-  const turnOff = send("set-first-visit", {enabled: false});
+  const turnOff = setGate(false);
   await turnOff;
   await assert.rejects(permitResume(tab.id, "https://allowed.example.net/"), /protection is off/);
   assert.deepEqual(sessionRules, []);
 
   for (const origin of webOrigins) grants.add(origin);
-  await send("set-first-visit", {enabled: true});
+  await setGate(true);
   chrome.runtime.onInstalled.emit({reason: "update"});
   await setImmediate();
-  assert.deepEqual(await send("first-visit-status"), {enabled: true, websiteAccess: true});
+  assert.deepEqual(gateState(await send("protection-status")), {enabled: true, releasable: false});
 });
 
 test("turning off first-visit restores resolver grants removed by the browser", async t => {
   for (const origin of webOrigins) grants.add(origin);
-  await send("set-first-visit", {enabled: true});
+  await setGate(true);
   t.mock.method(chrome.permissions, "remove", async () => { grants.clear(); return true; });
   t.mock.timers.enable({apis: ["setTimeout"]});
-  assert.deepEqual(await send("set-first-visit", {enabled: false}), {enabled: false, websiteAccess: false, reloading: true});
+  assert.deepEqual(await setGate(false), {enabled: false, releasable: false, reloading: true});
   assert.equal(reloaded, false);
   t.mock.timers.tick(200);
   assert.equal(reloaded, true);
@@ -464,7 +497,6 @@ test("turning off first-visit restores resolver grants removed by the browser", 
 });
 
 test("new and wider exceptions need manual approval after 24 hours", async t => {
-  const day = 24 * 60 * 60_000;
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const hostname = "exception.example.org";
@@ -474,7 +506,7 @@ test("new and wider exceptions need manual approval after 24 hours", async t => 
   customResult = "blocked";
   publicResult = "unavailable";
   cloudflareResult = undefined;
-  assert.deepEqual(await send("set-exception-delay", {action: "enable"}), {enabled: true});
+  assert.equal((await change("commitment", "enable")).commitment.enabled, true);
 
   const availableAt = now + day;
   assert.deepEqual(await send("save-exception", {hostname, includeSubdomains: true}), {availableAt});
@@ -499,26 +531,25 @@ test("new and wider exceptions need manual approval after 24 hours", async t => 
 });
 
 test("turning off the delay takes 24 hours and settings lock covers exception changes", async t => {
-  const day = 24 * 60 * 60_000;
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   await local.set({exceptions: {}, pendingExceptions: {}, exceptionDelay: {enabled: true}});
   const hostname = "pending.example.net";
   const deadline = now + day;
-  assert.deepEqual(await send("set-exception-delay", {action: "request-disable"}), {enabled: true, disableAvailableAt: deadline});
-  assert.deepEqual(await send("set-exception-delay", {action: "cancel-disable"}), {enabled: true});
-  await send("set-exception-delay", {action: "request-disable"});
+  assert.deepEqual((await change("commitment", "request")).commitment, {enabled: true, pending: {availableAt: deadline}});
+  assert.deepEqual((await change("commitment", "cancel")).commitment, {enabled: true, pending: null});
+  await change("commitment", "request");
   now = deadline - 1;
   const exceptionDeadline = now + day;
   assert.deepEqual(await send("save-exception", {hostname}), {availableAt: exceptionDeadline});
-  assert.match((await send("set-exception-delay", {action: "confirm-disable"})).error, /in progress/);
+  assert.match((await change("commitment", "confirm")).error, /in progress/);
 
   await local.set({settingsLock: {}});
   now = deadline;
-  assert.match((await send("set-exception-delay", {action: "confirm-disable"})).error, /Unlock/);
+  assert.match((await change("commitment", "confirm")).error, /Unlock/);
   assert.match((await send("activate-exception", {hostname})).error, /Unlock/);
   await local.remove("settingsLock");
-  assert.deepEqual(await send("set-exception-delay", {action: "confirm-disable"}), {enabled: false});
+  assert.equal((await change("commitment", "confirm")).commitment.enabled, false);
   assert.deepEqual(await send("save-exception", {hostname}), {availableAt: exceptionDeadline});
   assert.match((await send("activate-exception", {hostname})).error, /not ready/);
   assert.deepEqual(await send("save-exception", {hostname: "immediate.example.net"}), {});
@@ -539,7 +570,7 @@ test("the three required public filters stay enabled and a fourth is required", 
   assert.match((await send("set-dns-filters", {selection: ["cira"]})).error, /Unlock/);
   await local.remove("settingsLock");
 
-  assert.deepEqual(await send("set-dns-filters", {selection: ["cira"]}), {selection: ["cira"]});
+  assert.deepEqual(await send("set-dns-filters", {selection: ["cira"]}), {selection: ["cira"], pending: null});
   requests.length = 0;
   const result = await check("selected.example.org");
   assert.equal(result.result, "allowed");
@@ -559,7 +590,7 @@ test("provider-specific block replies stop the visit even when Control D allows 
   publicResult = "allowed";
   cloudflareResult = undefined;
   assert.deepEqual(await send("set-dns-filters", {selection: ["dns4eu", "familyshield", "cira"]}),
-    {selection: ["familyshield", "cira", "dns4eu"]});
+    {selection: ["familyshield", "cira", "dns4eu"], pending: null});
   const fixtures = [
     ["familyshield.opendns.com", "Cisco OpenDNS FamilyShield", {1: [146, 112, 61, 106]}],
     ["familyshield.opendns.com", "Cisco OpenDNS FamilyShield", {1: "no-address", 28: [...Array(10).fill(0), 255, 255, 146, 112, 61, 106]}],
@@ -598,7 +629,7 @@ test("a provider change replaces cached decisions and is honored during pending 
   assert.equal((await navigate(target)).state, "ok");
   assert.equal((await navigate(target)).allCached, true);
   for (const origin of webOrigins) grants.add(origin);
-  assert.equal((await send("set-first-visit", {enabled: true})).enabled, true);
+  assert.equal((await setGate(true)).enabled, true);
   assert.equal(hasApprovalRule(target), true);
 
   try {
@@ -837,4 +868,129 @@ test("an AdGuard redirect to its block page stops the visit", async () => {
   } finally {
     providerReplies.clear();
   }
+});
+
+test("an optional protection waits 24 hours to turn off and an unused request lapses", async t => {
+  await local.set({pendingChanges: {}, protections: {}});
+  for (const origin of webOrigins) grants.delete(origin);
+  assert.match((await change("strictSearch", "enable")).error, /Allow website access/);
+  for (const origin of webOrigins) grants.add(origin);
+  assert.equal((await change("strictSearch", "enable")).strictSearch.enabled, true);
+  assert.deepEqual([...enabledRulesets], ["strict-search"]);
+  assert.match((await change("strictSearch", "confirm")).error, /no current request/);
+
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const {strictSearch} = await change("strictSearch", "request");
+  assert.equal(strictSearch.pending.availableAt, now + day);
+  now += day - 1;
+  assert.equal((await change("strictSearch", "request")).strictSearch.pending.availableAt, strictSearch.pending.availableAt);
+  assert.match((await change("strictSearch", "confirm")).error, /still in progress/);
+  now += day + 1;
+  assert.match((await change("strictSearch", "confirm")).error, /no current request/);
+  assert.deepEqual([...enabledRulesets], ["strict-search"]);
+
+  // Turning off first-visit protection keeps the access that strict search still uses.
+  await setGate(true);
+  await setGate(false);
+  assert.equal(webOrigins.every(origin => grants.has(origin)), true);
+  // An extension update resets rulesets in the browser.
+  enabledRulesets.clear();
+  chrome.runtime.onInstalled.emit({reason: "update"});
+  await setImmediate();
+  assert.deepEqual([...enabledRulesets], ["strict-search"]);
+
+  assert.equal((await turnOff("strictSearch")).strictSearch.enabled, false);
+  assert.deepEqual([...enabledRulesets], []);
+  assert.equal(webOrigins.some(origin => grants.has(origin)), false);
+});
+
+test("Commitment mode delays turning off a filter or the password, but not adding a filter", async () => {
+  await local.set({pendingChanges: {}, extraDnsFilters: ["adguard"]});
+  await change("commitment", "enable");
+  const swapped = await send("set-dns-filters", {selection: ["cira"]});
+  assert.deepEqual(swapped.selection, ["adguard", "cira"]);
+  assert.deepEqual(swapped.pending.remove, ["adguard"]);
+  assert.match((await send("confirm-filters")).error, /still in progress/);
+  await endWait("filters");
+  assert.deepEqual(await send("confirm-filters"), {selection: ["cira"], pending: null});
+
+  await send("enable-lock", {password: "long password"});
+  assert.match((await send("disable-lock")).error, /Unlock/);
+  await send("unlock", {password: "long password"});
+  assert.equal(Number.isFinite((await send("disable-lock")).availableAt), true);
+  assert.equal((await send("lock-status")).enabled, true);
+  await endWait("settingsLock");
+  assert.deepEqual(await send("disable-lock"), {});
+  assert.equal((await send("lock-status")).enabled, false);
+  await local.set({exceptionDelay: {enabled: false}});
+});
+
+test("the block list covers subdomains, wins over exceptions and drops saved approvals", async () => {
+  await useFilters("allowed");
+  for (const origin of webOrigins) grants.add(origin);
+  await setGate(true);
+  assert.equal((await navigate("https://www.trigger.example/")).state, "ok");
+  for (let i = 0; i < 5; i++) await setImmediate();
+  assert.equal(hasApprovalRule("https://www.trigger.example/"), true);
+  await send("save-exception", {hostname: "www.trigger.example"});
+  const {sites} = await send("change-block-list", {action: "add", hostname: "www.trigger.example"});
+  assert.deepEqual(sites, [{host: "trigger.example", pending: null}]);
+  assert.equal(hasApprovalRule("https://www.trigger.example/"), false);
+  for (let i = 0; i < 5; i++) await setImmediate();
+  assert.match(tab.url, /blocked\.html#/);
+  requests.length = 0;
+  const verdict = await navigate("https://deep.www.trigger.example/");
+  assert.equal(verdict.state, "blocked");
+  assert.equal(verdict.provider, "Your block list");
+  assert.deepEqual(requests, []);
+  assert.equal((await navigate("https://nottrigger.example/")).state, "ok");
+
+  await send("change-block-list", {action: "request", hostname: "trigger.example"});
+  assert.match((await send("change-block-list", {action: "confirm", hostname: "trigger.example"})).error, /still in progress/);
+  await endWait("block:trigger.example");
+  assert.deepEqual((await send("change-block-list", {action: "confirm", hostname: "trigger.example"})).sites, []);
+  await send("remove-exception", {hostname: "www.trigger.example"});
+});
+
+test("a blocked embedded page is emptied and refused afterwards", async () => {
+  await useFilters("blocked");
+  const load = async (frameId, url) => {
+    frames.set(frameId, {url});
+    chrome.webNavigation.onCommitted.emit({tabId: tab.id, frameId, url, transitionQualifiers: []});
+    for (let i = 0; i < 10; i++) await setImmediate();
+  };
+  const blockedHosts = () => sessionRules.filter(({action}) => action.type === "block").flatMap(({condition}) => condition.requestDomains);
+  await load(5, "https://player.example.net/video");
+  assert.deepEqual(emptiedFrames, []);
+  for (const origin of webOrigins) grants.add(origin);
+  await setGate(true);
+  await change("embeds", "enable");
+  await load(5, "https://player.example.net/video");
+  assert.deepEqual(emptiedFrames, [5]);
+  assert.deepEqual(blockedHosts(), ["player.example.net"]);
+  await setGate(false);
+  assert.deepEqual(blockedHosts(), ["player.example.net"]);
+
+  await send("save-exception", {hostname: "player.example.net"});
+  assert.deepEqual(blockedHosts(), []);
+  await load(5, "https://player.example.net/video");
+  assert.deepEqual(emptiedFrames, [5]);
+  await send("remove-exception", {hostname: "player.example.net"});
+  publicResult = "unavailable";
+  await load(6, "https://unverified.example.net/");
+  assert.deepEqual(emptiedFrames, [5]);
+  await turnOff("embeds");
+  assert.deepEqual(blockedHosts(), []);
+});
+
+test("block page settings accept only usable links", async () => {
+  const saved = await send("save-block-page", {settings: {message: " Call Sam. ", destination: "example.com", contact: "+44 20 7946 0000", contactName: "Sam", pause: false}});
+  assert.deepEqual(saved, {message: "Call Sam.", destination: "https://example.com/", contact: "+44 20 7946 0000", contactName: "Sam", pause: false});
+  const {contactLink} = await import("../block-page.js");
+  assert.equal(contactLink("+44 20 7946 0000"), "tel:+442079460000");
+  assert.equal(contactLink("sam@example.com"), "mailto:sam@example.com");
+  assert.equal(contactLink("example.org/help"), "https://example.org/help");
+  assert.equal(contactLink("javascript:alert(1)"), null);
+  assert.match((await send("save-block-page", {settings: {destination: "chrome://settings"}})).error, /website address/);
 });

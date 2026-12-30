@@ -35,6 +35,7 @@
       </header>
       <nav class="settings-tabs" role="tablist" aria-label="Settings sections">
         <button id="tab-overview" role="tab" aria-controls="overview" aria-selected="true" tabindex="0" data-view="overview">Protection</button>
+        <button id="tab-blocking" role="tab" aria-controls="blocking" aria-selected="false" tabindex="-1" data-view="blocking">Blocked sites</button>
         <button id="tab-exceptions" role="tab" aria-controls="exceptions" aria-selected="false" tabindex="-1" data-view="exceptions">Exceptions</button>
         <button id="tab-diagnostics" role="tab" aria-controls="diagnostics" aria-selected="false" tabindex="-1" data-view="diagnostics">Help &amp; checks</button>
         <button id="tab-about" role="tab" aria-controls="about" aria-selected="false" tabindex="-1" data-view="about">About</button>
@@ -57,19 +58,44 @@
 
         <section class="card" aria-labelledby="checklist-heading">
           <h3 id="checklist-heading">Protection checklist</h3>
-          <p>Open each setting to tailor protection for your browser or a family browser.</p>
+          <p>Each protection is optional. First-visit protection, Strict search, Embedded pages, YouTube Restricted Mode and Commitment mode turn on right away and take 24 hours to turn off.</p>
 
           <div class="settings-groups">
-            <details class="disclosure" id="first-visit-settings">
-              <summary><span>First-visit protection</span><span class="tag" id="first-visit-state" role="status">Checking…</span></summary>
+            <details class="disclosure" data-protection="firstVisit">
+              <summary><span>First-visit protection</span><span class="tag" role="status">Checking…</span></summary>
               <div class="disclosure-body">
                 <p>Hold ordinary links and address-bar visits on a checking page until the filters approve them or an exception applies.</p>
                 <p>Turning this on requests website access. POST forms, restored pages, and pages served offline can start loading before a check finishes.</p>
-                <div class="actions">
-                  <button class="button-primary" type="button" id="toggle-gate" disabled>Loading…</button>
-                  <button type="button" id="release-web-access" hidden>Release website access</button>
-                </div>
-                <p id="gate-status" class="feedback" role="status"></p>
+              </div>
+            </details>
+
+            <details class="disclosure" data-protection="strictSearch">
+              <summary><span>Strict search</span><span class="tag" role="status">Checking…</span></summary>
+              <div class="disclosure-body">
+                <p>Force strict SafeSearch on Google, Bing, Yahoo, DuckDuckGo and Brave Search, so explicit results and thumbnails are filtered. This needs website access.</p>
+                <p>Other search engines are not covered. You can add them to your block list.</p>
+              </div>
+            </details>
+
+            <details class="disclosure" data-protection="embeds">
+              <summary><span>Embedded pages</span><span class="tag" role="status">Checking…</span></summary>
+              <div class="disclosure-body">
+                <p>Check pages and players embedded inside other sites, and empty the ones your filters or block list stop. This needs website access and sends the hostname of each embedded page to your DNS filters.</p>
+                <p>The first time a blocked page is embedded, part of it can appear before the check finishes. Images and videos hosted directly on an allowed page are not checked. If a site you need stops working, add an exception for the embedded hostname.</p>
+              </div>
+            </details>
+
+            <details class="disclosure" data-protection="youtube">
+              <summary><span>YouTube Restricted Mode</span><span class="tag" role="status">Checking…</span></summary>
+              <div class="disclosure-body">
+                <p>Ask YouTube for its strictest Restricted Mode, which hides videos YouTube marks as mature. It also hides many harmless videos, and may hide comments. This needs website access.</p>
+              </div>
+            </details>
+
+            <details class="disclosure" data-protection="commitment">
+              <summary><span>Commitment mode</span><span class="tag" role="status">Checking…</span></summary>
+              <div class="disclosure-body">
+                <p>Add a 24-hour wait to new or wider exceptions, turning off a DNS filter, and removing the settings password. Changes that add protection still apply right away.</p>
               </div>
             </details>
 
@@ -96,7 +122,9 @@
                   <div class="actions">
                     <button class="button-primary" id="lock-now" type="button">Lock now</button>
                     <button id="disable-lock" type="button">Remove password</button>
+                    <button id="keep-lock" type="button" hidden>Keep password</button>
                   </div>
+                  <p id="lock-wait" class="feedback" role="status"></p>
                 </div>
                 <p id="lock-feedback" class="feedback" role="status"></p>
               </div>
@@ -179,6 +207,11 @@
               <p id="filter-selection-status" role="status">Loading filters…</p>
               <button class="button-primary" id="save-filters" type="submit" disabled>Save filters</button>
             </div>
+            <p id="filter-wait" class="feedback" role="status"></p>
+            <div class="actions" id="filter-wait-actions" hidden>
+              <button type="button" id="cancel-filters">Keep the filter on</button>
+              <button type="button" id="confirm-filters">Confirm turning off</button>
+            </div>
             <p id="filter-feedback" class="feedback" role="status"></p>
           </form>
           <div class="card-footer">
@@ -200,24 +233,61 @@
         </details>
       </section>
 
+      <section role="tabpanel" aria-labelledby="tab-blocking" id="blocking" class="view" tabindex="0" hidden>
+        <header class="view-heading">
+          <h2>Blocked sites</h2>
+          <p>Block sites you would rather not open, even when the filters allow them.</p>
+        </header>
+        <section class="card" aria-labelledby="block-list-heading">
+          <h3 id="block-list-heading">Your block list</h3>
+          <p>A site is blocked right away, with all its subdomains. Removing it takes 24 hours. Your block list wins over any exception.</p>
+          <form id="block-form">
+            <label for="block-host">Website</label>
+            <div class="actions input-action">
+              <input id="block-host" placeholder="example.com" required maxlength="2048" spellcheck="false" autocomplete="off" autocapitalize="off" inputmode="url">
+              <button class="button-primary" type="submit">Block site</button>
+            </div>
+          </form>
+          <p id="block-feedback" class="feedback" role="status"></p>
+          <div id="block-list" class="exception-list"></div>
+          <p id="empty-block-list" class="empty-state" hidden>No blocked sites yet.</p>
+        </section>
+        <section class="card" aria-labelledby="block-page-heading">
+          <h3 id="block-page-heading">Your block page</h3>
+          <p>Choose what appears when a filter or your block list stops a site. All of it is optional and stays in this browser. Anyone using this browser can see it.</p>
+          <form id="block-page-form">
+            <label for="block-message">A message to yourself or your family</label>
+            <textarea id="block-message" name="message" maxlength="300" rows="3"></textarea>
+            <div class="form-grid">
+              <div>
+                <label for="block-contact-name">Someone to contact</label>
+                <input id="block-contact-name" name="contactName" maxlength="60" autocomplete="off" placeholder="A friend or support service">
+              </div>
+              <div>
+                <label for="block-contact">Phone, email or website</label>
+                <input id="block-contact" name="contact" maxlength="200" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="endpoint-field">
+              <label for="block-destination">A better place to go</label>
+              <input id="block-destination" name="destination" maxlength="2048" autocomplete="off" spellcheck="false" inputmode="url" placeholder="example.com">
+            </div>
+            <label class="check-label"><input type="checkbox" name="pause"> Offer a one-minute pause</label>
+            <div class="actions">
+              <button class="button-primary" type="submit">Save block page</button>
+              <a class="button-link" href="blocked.html#preview" target="_blank" rel="noopener">Preview</a>
+            </div>
+          </form>
+          <p id="block-page-feedback" class="feedback" role="status"></p>
+        </section>
+      </section>
+
       <section role="tabpanel" aria-labelledby="tab-exceptions" id="exceptions" class="view" tabindex="0" hidden>
         <header class="view-heading">
           <h2>Site exceptions</h2>
-          <p>Skip the extension’s checks for a hostname. Your network’s filters still apply.</p>
+          <p>Skip the extension’s checks for a hostname. Your network’s filters and your own block list still apply.</p>
         </header>
-        <section class="card" aria-labelledby="delay-heading">
-          <div class="card-heading">
-            <h3 id="delay-heading">Delay new exceptions</h3>
-            <span class="tag" id="exception-delay-status" role="status">Checking…</span>
-          </div>
-          <p>Wait 24 hours before applying a new exception or including more subdomains. Turning off the delay also takes 24 hours.</p>
-          <p id="exception-delay-detail" class="feedback" role="status"></p>
-          <div class="actions">
-            <button id="toggle-exception-delay" type="button" disabled>Loading…</button>
-            <button id="cancel-delay-disable" type="button" hidden>Cancel request to turn off</button>
-          </div>
-          <p id="exception-delay-feedback" class="feedback" role="status"></p>
-        </section>
+        <p id="exception-delay-note" class="inset"></p>
 
         <section class="card" aria-labelledby="exception-heading">
           <h3 id="exception-heading">Add an exception</h3>
@@ -311,6 +381,7 @@
         <section class="card" aria-labelledby="limits-heading">
           <h3 id="limits-heading">Filtering limits</h3>
           <p>Checks apply to whole hostnames in this browser profile. The filters can miss sites or stop them by mistake. Pages can start loading before a check finishes when First-visit protection is off.</p>
+          <p>Another browser, profile, app or device is not covered, and anyone who controls this browser can remove the extension.</p>
           <p>Only reachable filters can check a site. A connected personal DNS profile must respond and allow it.</p>
         </section>
         <section class="card" aria-labelledby="support-heading">
@@ -328,6 +399,13 @@
       <p id="exception-prompt"></p>
       <form method="dialog" class="actions">
         <button value="cancel" autofocus>Cancel</button><button class="button-primary" value="confirm">Save exception</button>
+      </form>
+    </dialog>
+    <dialog id="block-dialog" aria-labelledby="block-title" aria-describedby="block-prompt">
+      <h2 id="block-title">Block this site?</h2>
+      <p id="block-prompt"></p>
+      <form method="dialog" class="actions">
+        <button value="cancel" autofocus>Cancel</button><button class="button-primary" value="confirm">Block site</button>
       </form>
     </dialog>
     <dialog id="confirm-change" aria-labelledby="confirm-title" aria-describedby="confirm-description">
