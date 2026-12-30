@@ -8,6 +8,24 @@
     }
   },
   {
+    "id": 11, "priority": 11,
+    "action": {"type": "redirect", "redirect": {"regexSubstitution": "\\0"}},
+    "condition": {
+      "regexFilter": "^https?://[^/@]*google\\.[^?#]*\\?([^#]*&)?safe=(active|high|on|strict|vss)([&#]|$)",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
+    "id": 21, "priority": 12,
+    "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["safe"], "addOrReplaceParams": [{"key": "safe", "value": "active"}]}}}},
+    "condition": {
+      "regexFilter": "^https?://[^/@]*google\\.[^?#]*\\?([^#]*&)?safe=[^#]*&safe=",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
     "id": 2, "priority": 10,
     "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["adlt"], "addOrReplaceParams": [{"key": "adlt", "value": "strict"}]}}}},
     "condition": {
@@ -16,10 +34,46 @@
     }
   },
   {
+    "id": 12, "priority": 11,
+    "action": {"type": "redirect", "redirect": {"regexSubstitution": "\\0"}},
+    "condition": {
+      "regexFilter": "^https?://[^/@]*bing\\.[^?#]*\\?([^#]*&)?adlt=strict([&#]|$)",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
+    "id": 22, "priority": 12,
+    "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["adlt"], "addOrReplaceParams": [{"key": "adlt", "value": "strict"}]}}}},
+    "condition": {
+      "regexFilter": "^https?://[^/@]*bing\\.[^?#]*\\?([^#]*&)?adlt=[^#]*&adlt=",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
     "id": 3, "priority": 10,
     "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["vm"], "addOrReplaceParams": [{"key": "vm", "value": "r"}]}}}},
     "condition": {
       "regexFilter": "^https?://([a-z0-9-]+\\.)*search\\.yahoo\\.com\\.?(:[0-9]+)?/",
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
+    "id": 13, "priority": 11,
+    "action": {"type": "redirect", "redirect": {"regexSubstitution": "\\0"}},
+    "condition": {
+      "regexFilter": "^https?://[^/@]*yahoo\\.[^?#]*\\?([^#]*&)?vm=r([&#]|$)",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
+    "id": 23, "priority": 12,
+    "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["vm"], "addOrReplaceParams": [{"key": "vm", "value": "r"}]}}}},
+    "condition": {
+      "regexFilter": "^https?://[^/@]*yahoo\\.[^?#]*\\?([^#]*&)?vm=[^#]*&vm=",
+      "isUrlFilterCaseSensitive": true,
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
     }
   },
@@ -36,6 +90,24 @@
     "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["kp"], "addOrReplaceParams": [{"key": "kp", "value": "1"}]}}}},
     "condition": {
       "regexFilter": "^https?://(html|lite)\\.duckduckgo\\.com\\.?(:[0-9]+)?/",
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 15, "priority": 11,
+    "action": {"type": "redirect", "redirect": {"regexSubstitution": "\\0"}},
+    "condition": {
+      "regexFilter": "^https?://[^/@]*duckduckgo\\.[^?#]*\\?([^#]*&)?kp=1([&#]|$)",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 25, "priority": 12,
+    "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["kp"], "addOrReplaceParams": [{"key": "kp", "value": "1"}]}}}},
+    "condition": {
+      "regexFilter": "^https?://[^/@]*duckduckgo\\.[^?#]*\\?([^#]*&)?kp=[^#]*&kp=",
+      "isUrlFilterCaseSensitive": true,
       "resourceTypes": ["main_frame", "sub_frame"]
     }
   },
