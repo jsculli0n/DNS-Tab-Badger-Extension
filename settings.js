@@ -1,7 +1,8 @@
 import {ask, askAgain} from "./confirm.js";
 import {exceptionHostname, exceptionSettings} from "./exceptions.js";
 import {siteHostname} from "./dns.js";
-import {extraFilterKey, extraFilters, isIncomplete, isPersonalProviderLabel, personalProviders, publicFilters, reachKey, recentlyAnswered} from "./providers.js";
+import {addFilterOptions, selectedIds, selectionText} from "./filter-options.js";
+import {filterKey, isIncomplete, isPersonalProviderLabel, minimumFilters, personalProviders, publicFilters, reachKey, recentlyAnswered} from "./providers.js";
 import {answerLabel, formatTime, renderAnswers, send, setStatus} from "./result-view.js";
 import {waitMs} from "./pending-changes.js";
 import {showCheckProblem, showPrivateSummary, waitText} from "./settings-protections.js";
@@ -284,53 +285,32 @@ let filtersSaving = false;
 let lastHealth;
 let reach = {};
 
-const filterInputs = publicFilters.map(filter => {
-  const row = document.createElement("label");
-  row.className = "provider-option";
-  const input = document.createElement("input");
-  input.type = "checkbox";
-  input.id = "public-filter-" + filter.id;
-  input.disabled = Boolean(filter.required);
-  const label = document.createElement("span");
-  label.id = input.id + "-label";
-  label.textContent = filter.name;
-  const detail = document.createElement("small");
-  detail.id = input.id + "-status";
-  input.setAttribute("aria-labelledby", label.id);
-  input.setAttribute("aria-describedby", detail.id);
-  row.append(input, label, detail);
-  element(filter.required ? "required-filters" : "additional-filters").append(row);
-  return {...filter, input, detail};
-});
-const requiredFilterCount = filterInputs.filter(({required}) => required).length;
-
-function selectedFilters() {
-  return filterInputs.filter(({required, input}) => !required && input.checked).map(({id}) => id);
-}
+const filterInputs = addFilterOptions(element("public-filters"));
 
 function updateFilterForm() {
   if (!currentFilters) return;
-  const selected = selectedFilters();
-  saveFilters.disabled = filtersSaving || selected.length === 0 || selected.join() === currentFilters.join();
+  const selected = selectedIds(filterInputs);
+  const tooFew = selected.length < minimumFilters;
+  saveFilters.disabled = filtersSaving || tooFew || selected.join() === currentFilters.join();
   // Without a filter this network can reach, every site would be paused.
   const answering = publicFilters.filter(({name}) => recentlyAnswered(reach, name));
   const unreachable = !current?.configured && answering.length > 0 &&
-    !answering.some(({id, required}) => required || selected.includes(id));
-  setStatus(filterStatus, !selected.length ? "Choose at least one additional public DNS filter."
-    : unreachable ? `${answering.map(({name}) => name).join(" and ")} answered in the last week, and the selected filters did not. Without it, every site may be paused.`
-    : `${requiredFilterCount + selected.length} public filters selected.`, !selected.length || unreachable ? "waiting" : "ready");
-  for (const {id, name, required, input, detail} of filterInputs) {
-    const enabled = required || currentFilters.includes(id);
+    !answering.some(({id}) => selected.includes(id));
+  setStatus(filterStatus, tooFew ? selectionText(selected.length)
+    : unreachable ? `${answering.map(({name}) => name).join(" and ")} answered in the last week, and the selected filters did not. Without ${answering.length > 1 ? "one of them" : "it"}, every site may be paused.`
+    : selectionText(selected.length), tooFew || unreachable ? "waiting" : "ready");
+  for (const {id, name, input, detail} of filterInputs) {
+    const enabled = currentFilters.includes(id);
     const answer = lastHealth?.answers?.[name] ?? (lastHealth?.unavailable?.includes(name) ? "unavailable" : undefined);
     const reply = answer && answer !== "pending" ? answerLabel(answer) + " on last check" : "";
     if (input.checked !== enabled) setStatus(detail, input.checked ? "Will turn on" : "Will turn off", "waiting");
-    else if (enabled) setStatus(detail, reply || (required ? "Required" : "On"), reply ? answer : "ready");
+    else if (enabled) setStatus(detail, reply || "On", reply ? answer : "ready");
     else setStatus(detail, "Off");
   }
 }
 
 function renderFilterSettings({selection, pending}) {
-  currentFilters = extraFilters(selection);
+  currentFilters = selection;
   pendingFilters = pending;
   clearTimeout(filterTimer);
   if (pending) {
@@ -341,7 +321,7 @@ function renderFilterSettings({selection, pending}) {
   setStatus(element("filter-wait"), pending ? `${names}: ${waitText(pending, "turn this off")}` : "", "waiting");
   element("filter-wait-actions").hidden = !pending;
   element("confirm-filters").hidden = !pending || Date.now() < pending.availableAt;
-  for (const {id, required, input} of filterInputs) input.checked = required || currentFilters.includes(id);
+  for (const {id, input} of filterInputs) input.checked = currentFilters.includes(id);
   filterOptions.disabled = filtersSaving;
   updateFilterForm();
 }
@@ -352,7 +332,7 @@ filterOptions.addEventListener("change", () => {
 });
 filterSettings.addEventListener("submit", event => {
   event.preventDefault();
-  if (!saveFilters.disabled) void saveFilterChange({type: "set-dns-filters", selection: selectedFilters()});
+  if (!saveFilters.disabled) void saveFilterChange({type: "set-dns-filters", selection: selectedIds(filterInputs)});
 });
 element("confirm-filters").onclick = async () => {
   if (await askAgain("Still want to turn this filter off?", "It stays on unless you turn it off now.", "Turn it off")) void saveFilterChange({type: "confirm-filters"});
@@ -401,7 +381,7 @@ chrome.storage.local.get(reachKey).then(data => { reach = data[reachKey] ?? {}; 
 chrome.storage.session.get("health").then(({health}) => showHealth(health));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && changes.health) showHealth(changes.health.newValue);
-  if (area === "local" && (changes[extraFilterKey] || changes.pendingChanges) && !filtersSaving) void loadFilters().catch(() => {});
+  if (area === "local" && (changes[filterKey] || changes.pendingChanges) && !filtersSaving) void loadFilters().catch(() => {});
   if (area === "local" && changes[reachKey]) { reach = changes[reachKey].newValue ?? {}; updateFilterForm(); }
   if (area === "local" && changes.settings) {
     const settings = changes.settings.newValue;

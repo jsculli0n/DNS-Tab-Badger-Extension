@@ -7,8 +7,8 @@ import {approvalExpiryAlarm, gatePage, gateEnabled, cleanDisabledGate, permitRes
 import {settingsAccess} from "./settings-lock.js";
 import {exceptionSettings, matchingException, updateException} from "./exceptions.js";
 import {cacheSummary, clearAllowed, refreshApprovalRules} from "./allowed-cache.js";
-import {checkFilters} from "./filters.js";
-import {extraFilterKey, isIncomplete, savedFilters, validateExtraFilters} from "./providers.js";
+import {checkFilters, queryFilters} from "./filters.js";
+import {filterKey, isIncomplete, savedFilters, validateFilters} from "./providers.js";
 import {shouldBlock, siteHostname} from "./dns.js";
 import {profileStatus, updateProfile} from "./profiles.js";
 
@@ -104,8 +104,8 @@ function recordDecision(decision, tabId, hostname) {
 }
 
 async function sitePolicy(hostname) {
-  const {settings, exceptions, blockedSites, [extraFilterKey]: selected} =
-    await chrome.storage.local.get(["settings", "exceptions", "blockedSites", extraFilterKey]);
+  const {settings, exceptions, blockedSites, [filterKey]: selected} =
+    await chrome.storage.local.get(["settings", "exceptions", "blockedSites", filterKey]);
   return {endpoint: settings?.endpoint, block: matchingBlock(blockedSites, hostname), rule: matchingException(exceptions, hostname), selection: savedFilters(selected)};
 }
 
@@ -287,20 +287,20 @@ async function clearChecks() {
 }
 
 async function filterStatus() {
-  const {[extraFilterKey]: selected} = await chrome.storage.local.get(extraFilterKey);
+  const {[filterKey]: selected} = await chrome.storage.local.get(filterKey);
   return {selection: savedFilters(selected), pending: await pendingChange("filters")};
 }
 
 async function applyFilters(selection) {
   if (selection.join() === (await filterStatus()).selection.join()) return;
-  await chrome.storage.local.set({[extraFilterKey]: {ids: selection}});
+  await chrome.storage.local.set({[filterKey]: {filters: selection}});
   await clearChecks();
   await setHealth("ready");
 }
 
 // In Commitment mode an added filter applies now and a removed one waits.
 async function changeFilters(requested) {
-  const wanted = validateExtraFilters(requested);
+  const wanted = validateFilters(requested);
   const {selection: current, pending} = await filterStatus();
   const remove = current.filter(id => !wanted.includes(id));
   const {exceptionDelay} = await exceptionSettings();
@@ -312,9 +312,18 @@ async function changeFilters(requested) {
   if (pending && pending.remove.join() !== remove.join()) {
     throw new Error("Cancel the pending filter change before requesting another.");
   }
-  await applyFilters(validateExtraFilters([...current, ...wanted.filter(id => !current.includes(id))]));
+  await applyFilters(validateFilters([...current, ...wanted.filter(id => !current.includes(id))]));
   await requestChange("filters", {remove});
   return filterStatus();
+}
+
+// Setup looks up example.com, so a choice that this network cannot reach is noticed early.
+async function filtersAnswer() {
+  const {settings} = await chrome.storage.local.get("settings");
+  if (settings?.endpoint) return {answered: true}; // A personal profile can verify sites on its own.
+  const {selection} = await filterStatus();
+  const {result} = await queryFilters(undefined, "example.com", selection);
+  return {answered: result !== "unavailable"};
 }
 
 // Tabs already showing a newly listed site are stopped too.
@@ -355,7 +364,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const noticeUrl = chrome.runtime.getURL("blocked.html");
   const fromNotice = sender.url?.split("#")[0] === noticeUrl;
   const fromSetup = sender.url === chrome.runtime.getURL("setup.html");
-  if (fromSetup && !["profile-status", "protection-status", "turn-on-protections"].includes(message.type)) return;
+  if (fromSetup && !["profile-status", "protection-status", "turn-on-protections", "filter-status", "set-dns-filters", "test-filters"].includes(message.type)) return;
   const fromPopup = sender.url === chrome.runtime.getURL("popup.html");
   if (fromPopup && !["tab-status", "retry", "check-tab", "block-tab"].includes(message.type)) return;
   const fromGate = sender.url?.startsWith(gatePage + "#") && sender.tab?.id != null && sender.frameId === 0;
@@ -426,6 +435,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return {};
     }
     if (fromSetup && message.type !== "profile-status") {
+      if (message.type === "test-filters") return filtersAnswer();
+      if (message.type === "set-dns-filters") {
+        if (await settingsLocked()) throw Error("Unlock settings to change filters.");
+        return changeFilters(message.selection);
+      }
+      if (message.type === "filter-status") {
+        const {exceptionDelay} = await exceptionSettings();
+        return {...await filterStatus(), locked: await settingsLocked(), delayed: exceptionDelay.enabled};
+      }
       if (message.type === "turn-on-protections") {
         if (await settingsLocked()) throw Error("Unlock settings to change protections.");
         for (const name of message.names) await applyProtection(name, "enable");
@@ -444,7 +462,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.type === "confirm-filters") {
         const {remove} = await readyChange("filters");
         const {selection} = await filterStatus();
-        await applyFilters(validateExtraFilters(selection.filter(id => !remove.includes(id))));
+        await applyFilters(validateFilters(selection.filter(id => !remove.includes(id))));
         await finishChange("filters");
         return filterStatus();
       }

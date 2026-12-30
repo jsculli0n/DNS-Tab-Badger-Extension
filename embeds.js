@@ -3,7 +3,7 @@ import {siteHostname} from "./dns.js";
 import {exceptionSettings, matchingException} from "./exceptions.js";
 import {queryFilters} from "./filters.js";
 import {protectionEnabled} from "./protections.js";
-import {extraFilterKey, savedFilters} from "./providers.js";
+import {filterKey, savedFilters} from "./providers.js";
 import {embedRuleIds} from "./first-visit.js";
 
 // Embedded pages have their own cache, so busy pages do not push visited sites out of the main one.
@@ -60,7 +60,7 @@ async function filterResult(hostname) {
   if (pending.has(hostname)) return pending.get(hostname);
   const started = generation;
   const work = (async () => {
-    const {settings, [extraFilterKey]: selected} = await chrome.storage.local.get(["settings", extraFilterKey]);
+    const {settings, [filterKey]: selected} = await chrome.storage.local.get(["settings", filterKey]);
     const {result, unavailable} = await queryFilters(settings?.endpoint, hostname, savedFilters(selected));
     if (started !== generation) return "unavailable";
     // An unverified embedded page is left alone, because pages often embed many hosts.

@@ -18,7 +18,7 @@ Keep the extracted folder in place. To update and keep your settings, extract th
 
 ## Set up protection
 
-In the toolbar popup, choose **Open settings**. The setup guide can turn on the optional protections for you, and **Protection** shows what is on and suggests a next step.
+In the toolbar popup, choose **Open settings**. The setup guide opens after you install. It asks you to choose at least three DNS filters and can turn on the optional protections for you, and **Protection** shows what is on and suggests a next step.
 
 1. Turn on **First-visit protection** to check ordinary links before the page loads.
 2. If public filters are often unreachable, connect a personal DNS profile you can reach and enable the categories you want to block in the provider’s dashboard.
@@ -74,15 +74,19 @@ A tab that was open before the extension started has no badge. Open the popup an
 
 ## DNS providers
 
-Choose your public providers in **DNS filters**. Keep at least three enabled. If you turn off the only filter your network can reach, sites are paused, and settings warn you first. Changes clear saved checks and are covered by Settings lock. In Commitment mode, turning a filter off takes 24 hours.
+Choose any of these public providers during setup, and swap them or add more later in **DNS filters**. Keep at least three enabled. Four are selected to start with. All of them block adult content. Setup looks up `example.com` through your choice and tells you if none of the filters answer. If you turn off the only filter your network can reach, sites are paused, and settings warn you first. Changes clear saved checks and are covered by Settings lock. In Commitment mode, turning a filter off takes 24 hours.
 
-| Always enabled | Choose at least one |
-| --- | --- |
-| CleanBrowsing Family | Control D Family Friendly (selected by default) |
-| Cloudflare Families | AdGuard Family (selected by default) |
-| | [Cisco OpenDNS FamilyShield](https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https) |
-| | [CIRA Canadian Shield Family](https://www.cira.ca/en/canadian-shield/configure/summary-cira-canadian-shield-dns-resolver-addresses/) |
-| | [DNS4EU Child Protection](https://joindns4.eu/for-public) |
+| Filter | Selected at first | What it adds |
+| --- | --- | --- |
+| [Control D Family Friendly](https://controld.com/free-dns) | Yes | Blocks malware, ads, trackers, drugs and alcohol |
+| [CleanBrowsing Family](https://cleanbrowsing.org/filters) | Yes | Blocks proxies, VPNs and mixed sites such as Reddit |
+| [Cloudflare Families](https://one.one.one.one/family) | Yes | Blocks malware |
+| [AdGuard Family](https://adguard-dns.io/en/blog/adguard-dns-family-protection.html) | Yes | Blocks ads, trackers and phishing |
+| [Cisco OpenDNS FamilyShield](https://umbrella.cisco.com/blog/enhancing-support-dns-encryption-with-dns-over-https) | No | Cisco’s preset family filtering |
+| [CIRA Canadian Shield Family](https://www.cira.ca/en/canadian-shield/configure/summary-cira-canadian-shield-dns-resolver-addresses/) | No | Blocks malware and phishing |
+| [DNS4EU Child Protection](https://joindns4.eu/for-public) | No | Blocks violence, drugs and malicious sites |
+
+Updating from an earlier version keeps the filters you had on, including CleanBrowsing and Cloudflare, which used to be fixed.
 
 ### Connect a personal DNS profile
 

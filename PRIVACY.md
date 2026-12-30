@@ -8,7 +8,7 @@ DNS Tab Badger checks site hostnames against family DNS filters in Chrome and Ed
 
 For an eligible site visit or a manual check, the extension sends the hostname, such as `example.com`, to the enabled providers using DNS over HTTPS. The extension handles the full address locally when it checks a navigation or offers a retry. If you turn on Embedded pages, it does the same for pages embedded in the sites you open. Sites on your own block list are stopped without a lookup. The DNS queries carry the hostname and DNS protocol fields. The extension sends them without browser cookies or a referrer.
 
-Each provider can see the source IP address of the connection. If you connect a personal Control D, NextDNS, or SafeDNS profile, any profile ID, policy token, or client label in the address goes to that provider as part of the request. Verifying the connection sends a lookup for `example.com`. Providers handle lookups according to their own policies and settings, including any logging you enable.
+Each provider can see the source IP address of the connection. If you connect a personal Control D, NextDNS, or SafeDNS profile, any profile ID, policy token, or client label in the address goes to that provider as part of the request. Verifying the connection sends a lookup for `example.com`. Setup sends the same lookup to the public filters you choose, to check that they answer. Providers handle lookups according to their own policies and settings, including any logging you enable.
 
 - [Control D privacy policy](https://controld.com/privacy)
 - [NextDNS privacy policy](https://nextdns.io/privacy)

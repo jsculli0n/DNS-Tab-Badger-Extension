@@ -557,33 +557,61 @@ test("turning off the delay takes 24 hours and settings lock covers exception ch
   assert.match((await send("activate-exception", {hostname})).error, /not ready/, "an unconfirmed request lapses");
 });
 
-test("two public filters stay on, a third is required and Control D is optional", async () => {
+test("any three public filters can be chosen and upgrades keep the filters that were on", async () => {
   await local.set({settings: {endpoint: custom}, exceptions: {}});
   customResult = "allowed";
   publicResult = "unavailable";
   cloudflareResult = undefined;
-  const required = ["doh.cleanbrowsing.org", "family.cloudflare-dns.com"];
-  assert.match((await send("set-dns-filters", {selection: []})).error, /at least one/);
-  assert.match((await send("set-dns-filters", {selection: ["cloudflare"]})).error, /available additional/);
-  await local.set({extraDnsFilters: ["cira"]});
-  assert.deepEqual((await send("filter-status")).selection, ["controld", "cira"], "an upgrade keeps Control D on");
-  assert.match((await send("set-dns-filters", {selection: ["https://example.com/dns-query"]})).error, /available additional/);
+  assert.match((await send("set-dns-filters", {selection: ["cira", "adguard"]})).error, /at least three/);
+  assert.match((await send("set-dns-filters", {selection: ["cira", "adguard", "adguard"]})).error, /at least three/);
+  assert.match((await send("set-dns-filters", {selection: ["cira", "adguard", "https://example.com/dns-query"]})).error, /available/);
+  for (const [saved, selection] of [
+    [["cira"], ["controld", "cleanbrowsing", "cloudflare", "cira"]],
+    [{ids: ["cira"]}, ["cleanbrowsing", "cloudflare", "cira"]],
+    [{ids: ["controld", "dns4eu"]}, ["controld", "cleanbrowsing", "cloudflare", "dns4eu"]],
+    [{filters: ["adguard", "cira", "dns4eu"]}, ["adguard", "cira", "dns4eu"]],
+    [{filters: ["unknown"]}, ["controld", "cleanbrowsing", "cloudflare", "adguard"]]
+  ]) {
+    await local.set({extraDnsFilters: saved});
+    assert.deepEqual((await send("filter-status")).selection, selection);
+  }
+  await local.remove("extraDnsFilters");
+  assert.deepEqual((await send("filter-status")).selection, ["controld", "cleanbrowsing", "cloudflare", "adguard"]);
   await local.set({settingsLock: {}});
-  assert.match((await send("set-dns-filters", {selection: ["cira"]})).error, /Unlock/);
+  assert.match((await send("set-dns-filters", {selection: ["adguard", "cira", "dns4eu"]})).error, /Unlock/);
   await local.remove("settingsLock");
 
-  assert.deepEqual(await send("set-dns-filters", {selection: ["cira"]}), {selection: ["cira"], pending: null});
+  assert.deepEqual(await send("set-dns-filters", {selection: ["dns4eu", "cira", "adguard"]}),
+    {selection: ["adguard", "cira", "dns4eu"], pending: null});
   requests.length = 0;
   const result = await check("selected.example.org");
   assert.equal(result.result, "allowed");
   assert.equal(result.provider, "Custom Control D");
-  assert.equal(result.unavailable.length, 3);
-  assert.deepEqual(new Set(requests), new Set(["dns.controld.com", ...required, "family.canadianshield.cira.ca"]));
+  assert.deepEqual(new Set(requests),
+    new Set(["dns.controld.com", "family.adguard-dns.com", "family.canadianshield.cira.ca", "child.joindns4.eu"]));
+});
 
-  await local.set({extraDnsFilters: ["unknown"]});
-  requests.length = 0;
-  assert.equal((await check("saved-selection.example.org")).result, "allowed");
-  assert.deepEqual(new Set(requests), new Set(["dns.controld.com", ...required, "freedns.controld.com", "family.adguard-dns.com"]));
+test("setup saves the chosen filters, reports when none answer and respects the lock", async () => {
+  const setup = getURL("setup.html");
+  await local.set({settings: {}});
+  publicResult = "unavailable";
+  cloudflareResult = undefined;
+  const selection = ["familyshield", "cira", "dns4eu"];
+  assert.match((await send("set-dns-filters", {selection: ["cira"]}, setup)).error, /at least three/);
+  assert.deepEqual((await send("set-dns-filters", {selection}, setup)).selection, selection);
+  assert.deepEqual(await send("test-filters", {}, setup), {answered: false});
+  providerReplies.set("child.joindns4.eu", {1: "allowed"});
+  assert.deepEqual(await send("test-filters", {}, setup), {answered: true});
+  providerReplies.clear();
+  await local.set({settingsLock: {}});
+  assert.equal((await send("filter-status", {}, setup)).locked, true);
+  assert.match((await send("set-dns-filters", {selection: ["controld", ...selection]}, setup)).error, /Unlock/);
+  await local.remove("settingsLock");
+  await local.set({exceptionDelay: {enabled: true}});
+  const swapped = await send("set-dns-filters", {selection: ["controld", "cira", "dns4eu"]}, setup);
+  assert.deepEqual(swapped.selection, ["controld", ...selection]);
+  assert.deepEqual(swapped.pending.remove, ["familyshield"]);
+  await local.set({exceptionDelay: {enabled: false}, pendingChanges: {}});
 });
 
 test("provider-specific block replies stop the visit even when Control D allows it", async () => {
@@ -591,8 +619,8 @@ test("provider-specific block replies stop the visit even when Control D allows 
   customResult = "allowed";
   publicResult = "allowed";
   cloudflareResult = undefined;
-  assert.deepEqual(await send("set-dns-filters", {selection: ["dns4eu", "familyshield", "cira"]}),
-    {selection: ["familyshield", "cira", "dns4eu"], pending: null});
+  assert.deepEqual(await send("set-dns-filters", {selection: ["cleanbrowsing", "cloudflare", "dns4eu", "familyshield", "cira"]}),
+    {selection: ["cleanbrowsing", "cloudflare", "familyshield", "cira", "dns4eu"], pending: null});
   const fixtures = [
     ["familyshield.opendns.com", "Cisco OpenDNS FamilyShield", {1: [146, 112, 61, 106]}],
     ["familyshield.opendns.com", "Cisco OpenDNS FamilyShield", {1: "no-address", 28: [...Array(10).fill(0), 255, 255, 146, 112, 61, 106]}],
@@ -626,7 +654,7 @@ test("a provider change replaces cached decisions and is honored during pending 
   customResult = "allowed";
   publicResult = "allowed";
   cloudflareResult = undefined;
-  await send("set-dns-filters", {selection: ["adguard"]});
+  await send("set-dns-filters", {selection: ["cleanbrowsing", "cloudflare", "adguard"]});
   const target = "https://new-filter-cache.example.org/";
   assert.equal((await navigate(target)).state, "ok");
   assert.equal((await navigate(target)).allCached, true);
@@ -636,19 +664,19 @@ test("a provider change replaces cached decisions and is honored during pending 
 
   try {
     providerReplies.set("family.canadianshield.cira.ca", {1: "blocked"});
-    await send("set-dns-filters", {selection: ["cira"]});
+    await send("set-dns-filters", {selection: ["cleanbrowsing", "cloudflare", "cira"]});
     assert.equal(hasApprovalRule(target), false);
     const verdict = await navigate(target);
     assert.equal(verdict.state, "blocked");
     assert.equal(verdict.provider, "CIRA Canadian Shield Family");
 
-    await send("set-dns-filters", {selection: ["adguard"]});
+    await send("set-dns-filters", {selection: ["cleanbrowsing", "cloudflare", "adguard"]});
     cloudflareResult = "pending";
     respondToPublic = undefined;
     const pending = navigate("https://pending-filter-change.example.org/");
     await setImmediate();
     assert.equal(typeof respondToPublic, "function");
-    await send("set-dns-filters", {selection: ["cira"]});
+    await send("set-dns-filters", {selection: ["cleanbrowsing", "cloudflare", "cira"]});
     cloudflareResult = undefined;
     respondToPublic("allowed");
     assert.equal((await pending).provider, "CIRA Canadian Shield Family");
@@ -850,7 +878,7 @@ test("saved approvals keep recently used sites and their browser rules", async (
 
 test("an AdGuard redirect to its block page stops the visit", async () => {
   await useFilters("allowed");
-  await send("set-dns-filters", {selection: ["adguard"]});
+  await send("set-dns-filters", {selection: ["cleanbrowsing", "cloudflare", "adguard"]});
   const wireName = name => [...name.split(".").flatMap(label => [label.length, ...Buffer.from(label)]), 0];
   const compressed = [12, ...Buffer.from("family-block"), 0xc0, 18]; // Points at dns.adguard.com in the question.
   try {
@@ -911,12 +939,12 @@ test("an optional protection waits 24 hours to turn off and an unused request la
 test("Commitment mode delays turning off a filter or the password, but not adding a filter", async () => {
   await local.set({pendingChanges: {}, extraDnsFilters: {ids: ["adguard"]}});
   await change("commitment", "enable");
-  const swapped = await send("set-dns-filters", {selection: ["cira"]});
-  assert.deepEqual(swapped.selection, ["adguard", "cira"]);
+  const swapped = await send("set-dns-filters", {selection: ["cleanbrowsing", "cloudflare", "cira"]});
+  assert.deepEqual(swapped.selection, ["cleanbrowsing", "cloudflare", "adguard", "cira"]);
   assert.deepEqual(swapped.pending.remove, ["adguard"]);
   assert.match((await send("confirm-filters")).error, /still in progress/);
   await endWait("filters");
-  assert.deepEqual(await send("confirm-filters"), {selection: ["cira"], pending: null});
+  assert.deepEqual(await send("confirm-filters"), {selection: ["cleanbrowsing", "cloudflare", "cira"], pending: null});
 
   await send("enable-lock", {password: "long password"});
   assert.match((await send("disable-lock")).error, /Unlock/);

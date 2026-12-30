@@ -1,3 +1,5 @@
+import {addFilterOptions, selectedIds, selectionText} from "./filter-options.js";
+import {minimumFilters} from "./providers.js";
 import {setStatus} from "./result-view.js";
 
 const byId = id => document.getElementById(id);
@@ -38,9 +40,50 @@ async function showOptions() {
   showFinish();
 }
 
-async function run(action) {
+const filterOptions = addFilterOptions(byId("public-filters"));
+let savedSelection = "";
+let filtersLocked = false;
+let unansweredSelection;
+
+function showFilterChoice() {
+  const {length} = selectedIds(filterOptions);
+  const tooFew = length < minimumFilters;
+  byId("save-filters").disabled = tooFew;
+  setStatus(byId("filter-count"), selectionText(length), tooFew ? "waiting" : "ready");
+}
+byId("setup-filters").addEventListener("change", () => {
+  status.textContent = "";
+  showFilterChoice();
+});
+
+async function showFilters() {
+  const {selection, locked, delayed} = await send({type: "filter-status"});
+  savedSelection = selection.join();
+  filtersLocked = locked;
+  for (const {id, input} of filterOptions) input.checked = selection.includes(id);
+  byId("setup-filters").disabled = locked;
+  if (locked) byId("filter-note").textContent = "Your settings are locked with a password. Unlock them in settings to change filters.";
+  else if (delayed) byId("filter-note").textContent = "Commitment mode is on. Added filters start now. Turning one off takes 24 hours, then you confirm it under DNS filters in settings.";
+}
+
+byId("save-filters").onclick = () => run(async () => {
+  const selection = selectedIds(filterOptions);
+  const key = selection.join();
+  if (!filtersLocked) {
+    if (key !== savedSelection) await send({type: "set-dns-filters", selection});
+    savedSelection = key;
+    // Say so once if nothing answers, then let the person go on to add a personal profile.
+    if (key !== unansweredSelection && !(await send({type: "test-filters"})).answered) {
+      unansweredSelection = key;
+      throw new Error("None of these filters answered, so sites would be paused. Your network may block them. Choose others, or select Continue again to go on.");
+    }
+  }
+  await show(1);
+}, "Checking that your filters answer…");
+
+async function run(action, progress = "Opening setup…") {
   controls.forEach(control => { control.disabled = true; });
-  setStatus(status, "Opening setup…", "checking");
+  setStatus(status, progress, "checking");
   try {
     await action();
     status.textContent = "";
@@ -48,10 +91,12 @@ async function run(action) {
     setStatus(status, error.message, "error");
   } finally {
     controls.forEach(control => { control.disabled = false; });
+    showFilterChoice();
   }
 }
 
 async function show(step) {
+  if (step === 0) await showFilters();
   if (step === 1 || step === 2) {
     const {configured, activeName} = await getProfileStatus();
     byId("profile-info").textContent = configured

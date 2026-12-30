@@ -20,12 +20,17 @@
         <li>Protection</li>
       </ol>
       <section aria-labelledby="setup-filters-heading" hidden>
-        <h2 id="setup-filters-heading" tabindex="-1">Family filters are on</h2>
-        <p>At least three public DNS filters check the sites you visit, including for adult content. A confirmed block from any enabled filter stops the visit.</p>
-        <p>You can choose additional providers under <strong>DNS filters</strong> in settings.</p>
+        <h2 id="setup-filters-heading" tabindex="-1">Choose your family filters</h2>
+        <p>Pick at least three. All of them block adult content, and a confirmed block from any one stops the visit. Each filter you choose receives the names of the sites you open.</p>
+        <fieldset class="provider-options" id="setup-filters">
+          <legend class="sr-only">Public DNS filters</legend>
+          <div class="provider-grid" id="public-filters"></div>
+        </fieldset>
+        <p id="filter-count" class="form-hint" role="status"></p>
+        <p id="filter-note">You can swap filters or add more later under <strong>DNS filters</strong> in settings.</p>
         <div class="actions setup-actions">
           <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a>
-          <button class="button-primary" type="button" data-step="1">Continue</button>
+          <button class="button-primary" type="button" id="save-filters">Continue</button>
         </div>
       </section>
       <section aria-labelledby="setup-profile-heading" hidden>
