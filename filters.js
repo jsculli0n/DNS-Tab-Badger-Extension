@@ -1,4 +1,5 @@
 import {checkSite, providerResponded} from "./allowed-cache.js";
+import {filterAnswered, usuallyAnswer} from "./filter-reach.js";
 import {lookup, shouldBlock} from "./dns.js";
 import {extraFilters, personalProviderLabel, publicFilters} from "./providers.js";
 
@@ -9,11 +10,12 @@ export function checkFilters(customEndpoint, hostname, {fresh = true, selection}
 }
 
 // Asks the enabled providers without reading or saving a decision.
-export function queryFilters(customEndpoint, hostname, extras) {
+export async function queryFilters(customEndpoint, hostname, extras) {
   const filters = publicFilters.filter(({id, required}) => required || extras.includes(id));
   const customProvider = personalProviderLabel(customEndpoint) || (customEndpoint ? "Personal DNS" : "");
   if (customEndpoint) filters.unshift({name: customProvider, endpoint: customEndpoint});
-  return queryProviders(filters, customProvider, hostname);
+  const decision = await queryProviders(filters, customProvider, hostname);
+  return {...decision, missing: await usuallyAnswer(decision.unavailable)};
 }
 
 function queryProviders(filters, customProvider, hostname) {
@@ -27,7 +29,10 @@ function queryProviders(filters, customProvider, hostname) {
       lookup(endpoint, hostname, {blockAddresses, blockHosts}).catch(() => "unavailable").then(result => {
         answers[provider] = result;
         if (result === "unavailable") unavailable.push(provider);
-        else providerResponded(provider);
+        else {
+          providerResponded(provider);
+          void filterAnswered(provider).catch(() => {});
+        }
         if (result === "blocked") {
           resolve({result, provider, unavailable: [...unavailable], answers: {...answers}});
         } else if (shouldBlock(result)) {

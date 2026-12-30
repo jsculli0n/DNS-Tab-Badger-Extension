@@ -1,5 +1,5 @@
 import {blockListLabel} from "./block-list.js";
-import {contactLink, readBlockPage} from "./block-page.js";
+import {contactLink, readBlockPage, readBlockPagePreview} from "./block-page.js";
 import {setStatus} from "./result-view.js";
 
 const id = key => document.getElementById(key);
@@ -32,8 +32,8 @@ function endPause() {
   id("pause-panel").hidden = true;
 }
 
-async function showPersonalPage() {
-  const {message, destination, contactName, contact, pause} = await readBlockPage();
+async function showPersonalPage(draft) {
+  const {message, destination, contactName, contact, pause} = await (draft ? readBlockPagePreview() : readBlockPage());
   id("encouragement").textContent = message || encouragement;
   id("destination").hidden = !destination;
   if (destination) {
@@ -67,7 +67,7 @@ id("pause").addEventListener("click", () => {
 
 async function load() {
   const hash = location.hash;
-  const preview = hash === "#preview";
+  const preview = hash.startsWith("#preview");
   id("retry-status").textContent = "";
   id("retry").disabled = false;
   id("retry").hidden = true;
@@ -83,7 +83,7 @@ async function load() {
   const info = preview ? {hostname: "example.com", result: "blocked"} : await send("details");
   if (hash !== location.hash) return;
   const blocked = info.result === "blocked";
-  if (blocked) await showPersonalPage().catch(() => {});
+  if (blocked) await showPersonalPage(hash === "#preview-draft").catch(() => {});
   if (hash !== location.hash) return;
   id("encouragement").hidden = !blocked;
   id("close-tab").hidden = !blocked;

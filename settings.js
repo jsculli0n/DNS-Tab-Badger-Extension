@@ -1,8 +1,10 @@
+import {ask, askAgain} from "./confirm.js";
 import {exceptionHostname, exceptionSettings} from "./exceptions.js";
 import {siteHostname} from "./dns.js";
-import {extraFilterKey, extraFilters, isPersonalProviderLabel, personalProviders, publicFilters} from "./providers.js";
+import {extraFilterKey, extraFilters, isIncomplete, isPersonalProviderLabel, personalProviders, publicFilters, reachKey, recentlyAnswered} from "./providers.js";
 import {answerLabel, formatTime, renderAnswers, send, setStatus} from "./result-view.js";
-import {waitText} from "./settings-protections.js";
+import {waitMs} from "./pending-changes.js";
+import {showCheckProblem, showPrivateSummary, waitText} from "./settings-protections.js";
 
 const element = id => document.getElementById(id);
 const domainResult = element("domain-result");
@@ -25,7 +27,6 @@ function showProviderHelp() {
 providerSelect.addEventListener("change", showProviderHelp);
 const profileFeedback = element("profile-feedback");
 const profileButtons = ["verify", "change", "activate", "cancel", "save-profile", "close-form"].map(element);
-const dialog = element("confirm-change");
 const formLabels = {
   "setup-profile": "Connect",
   "schedule-change": "Continue"
@@ -65,6 +66,7 @@ function openView(view) {
     element(button.dataset.view).hidden = !selected;
   }
   if (changed) window.scrollTo(0, 0);
+  history.replaceState(null, "", "#/" + active.dataset.view);
   if (active.dataset.view === "exceptions") void renderExceptions();
   else clearTimeout(exceptionTimer);
 }
@@ -136,7 +138,7 @@ function updateCountdown() {
   element("activate").disabled = remaining > 0 || profileBusy;
   element("pending-status").textContent = remaining > 0
     ? `${pair} · Available in ${hours}h ${minutes % 60}m (${formatTime(current.availableAt)}).`
-    : `${pair} · Ready to switch.`;
+    : `${pair} · Ready to switch. Confirm by ${formatTime(current.availableAt + waitMs)}, or the request lapses.`;
   if (remaining > 0) readyTimer = setTimeout(updateCountdown, Math.min(remaining, 60000));
 }
 
@@ -175,26 +177,26 @@ element("close-form").addEventListener("click", () => {
   showForm(null);
   element("change").focus();
 });
-for (const [id, type] of [["activate", "activate-change"], ["cancel", "cancel-change"]]) {
-  element(id).addEventListener("click", () => void runProfileAction({type}));
-}
+element("activate").addEventListener("click", async () => {
+  if (await askAgain("Still want to switch profile?", "Your current profile stays active unless you switch now.", "Switch profile")) {
+    void runProfileAction({type: "activate-change"});
+  }
+});
+element("cancel").addEventListener("click", () => void runProfileAction({type: "cancel-change"}));
 
-settingsForm.addEventListener("submit", event => {
+settingsForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (profileBusy || !formAction) return;
   const message = {type: formAction, endpoint: endpoint.value, provider: providerSelect.value, name: element("profile-name").value};
   if (formAction === "schedule-change") {
-    dialog.returnValue = "cancel";
-    dialog.addEventListener("close", () => {
-      if (dialog.returnValue === "confirm") void runProfileAction(message);
-    }, {once: true});
-    dialog.showModal();
-    return;
+    if (!await ask({title: "Start the 24-hour wait?", confirm: "Start wait",
+      text: "Your current profile stays active. After 24 hours, you’ll be asked to confirm the switch. You can cancel the request before then."})) return;
   }
   void runProfileAction(message);
 });
 
 function showPrivateAccess(allowed) {
+  showPrivateSummary(allowed);
   setStatus(element("private-window-state"), allowed ? "On" : "Not filtered", allowed ? "on" : "waiting");
 }
 chrome.extension.isAllowedIncognitoAccess().then(showPrivateAccess, () => {
@@ -242,14 +244,13 @@ domainForm.addEventListener("submit", async event => {
     const hostname = siteHostname(domain);
     if (!hostname) throw new Error("Enter a public website domain.");
     showDomainResult("checking", "Checking " + hostname, "Waiting for DNS replies…");
-    const {result, provider, unavailable = [], answers} = await send({type: "check-domain", domain: "https://" + hostname});
+    const {result, provider, missing, answers} = await send({type: "check-domain", domain: "https://" + hostname});
     const allowedBy = isPersonalProviderLabel(provider) ? "your " + provider.slice("Custom ".length) + " profile" : "the reachable filters";
-    const incomplete = unavailable.length > 0 || Object.values(answers || {}).includes("no-address");
-    const state = result === "allowed" && incomplete ? "partial" : result;
+    const state = result === "allowed" && isIncomplete({missing, answers}) ? "partial" : result;
     const messages = {
       blocked: ["Site blocked", `${provider} blocked ${hostname}.`],
       allowed: ["Site allowed", `${hostname} was allowed by ${allowedBy}.`],
-      partial: ["Site allowed with fewer filters", `${hostname} was allowed by ${allowedBy}. Some filters couldn’t verify it.`],
+      partial: ["Site allowed", `${hostname} was allowed by ${allowedBy}, but a filter that usually answers couldn’t verify it.`],
       nxdomain: ["Domain not found", `${provider} could not find ${hostname}. No content block was confirmed.`],
       refused: ["Lookup refused", `${provider} declined the lookup for ${hostname}.`],
       unavailable: ["Site could not be verified", isPersonalProviderLabel(provider)
@@ -281,6 +282,7 @@ let pendingFilters;
 let filterTimer;
 let filtersSaving = false;
 let lastHealth;
+let reach = {};
 
 const filterInputs = publicFilters.map(filter => {
   const row = document.createElement("label");
@@ -310,8 +312,13 @@ function updateFilterForm() {
   if (!currentFilters) return;
   const selected = selectedFilters();
   saveFilters.disabled = filtersSaving || selected.length === 0 || selected.join() === currentFilters.join();
-  setStatus(filterStatus, selected.length ? `${requiredFilterCount + selected.length} public filters selected.`
-    : "Choose at least one additional public DNS filter.", selected.length ? "ready" : "waiting");
+  // Without a filter this network can reach, every site would be paused.
+  const answering = publicFilters.filter(({name}) => recentlyAnswered(reach, name));
+  const unreachable = !current?.configured && answering.length > 0 &&
+    !answering.some(({id, required}) => required || selected.includes(id));
+  setStatus(filterStatus, !selected.length ? "Choose at least one additional public DNS filter."
+    : unreachable ? `${answering.map(({name}) => name).join(" and ")} answered in the last week, and the selected filters did not. Without it, every site may be paused.`
+    : `${requiredFilterCount + selected.length} public filters selected.`, !selected.length || unreachable ? "waiting" : "ready");
   for (const {id, name, required, input, detail} of filterInputs) {
     const enabled = required || currentFilters.includes(id);
     const answer = lastHealth?.answers?.[name] ?? (lastHealth?.unavailable?.includes(name) ? "unavailable" : undefined);
@@ -347,7 +354,9 @@ filterSettings.addEventListener("submit", event => {
   event.preventDefault();
   if (!saveFilters.disabled) void saveFilterChange({type: "set-dns-filters", selection: selectedFilters()});
 });
-element("confirm-filters").onclick = () => void saveFilterChange({type: "confirm-filters"});
+element("confirm-filters").onclick = async () => {
+  if (await askAgain("Still want to turn this filter off?", "It stays on unless you turn it off now.", "Turn it off")) void saveFilterChange({type: "confirm-filters"});
+};
 element("cancel-filters").onclick = () => void saveFilterChange({type: "cancel-filters"});
 async function saveFilterChange(message) {
   filtersSaving = true;
@@ -378,18 +387,22 @@ loadFilters().catch(() => {
 function showHealth(health) {
   if (!health) return;
   lastHealth = health;
+  showCheckProblem(health.state);
   updateFilterForm();
-  const labels = {ok: "Site allowed", blocked: "Site blocked", refused: "Lookup refused", nxdomain: "Domain not found", exception: "Site exception applied", partial: "Site allowed with fewer filters", unavailable: "Site check unavailable", "check-error": "Extension check failed", setup: "Setup needed", error: "Could not stop a site", ready: "Waiting for your first site check"};
-  element("health-card").dataset.state = health.state;
+  const labels = {ok: "Site allowed", blocked: "Site blocked", refused: "Lookup refused", nxdomain: "Domain not found", exception: "Site exception applied", partial: "Site allowed, but a usual filter did not answer", unavailable: "Site check unavailable", "check-error": "Extension check failed", setup: "Setup needed", error: "Could not stop a site", ready: "Waiting for your first site check"};
+  // A blocked site means the filters worked, so it is not shown as a problem.
+  element("health-card").dataset.state = health.state === "blocked" ? "ready" : health.state;
   element("health").textContent = labels[health.state] || "Site check status unavailable";
   const detail = health.state === "exception" ? "Checks skipped" : health.allCached ? "Saved decision" : "Fresh check";
   element("health-time").textContent = health.state === "ready" ? "Open a website to see a result." :
     [detail, health.provider, formatTime(health.time)].filter(Boolean).join(" · ");
 }
+chrome.storage.local.get(reachKey).then(data => { reach = data[reachKey] ?? {}; updateFilterForm(); });
 chrome.storage.session.get("health").then(({health}) => showHealth(health));
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && changes.health) showHealth(changes.health.newValue);
   if (area === "local" && (changes[extraFilterKey] || changes.pendingChanges) && !filtersSaving) void loadFilters().catch(() => {});
+  if (area === "local" && changes[reachKey]) { reach = changes[reachKey].newValue ?? {}; updateFilterForm(); }
   if (area === "local" && changes.settings) {
     const settings = changes.settings.newValue;
     displayProfileCheck(Boolean(settings?.endpoint), settings?.verifiedAt);
@@ -412,11 +425,9 @@ element("clear-allowed").addEventListener("click", async event => {
 });
 
 
-const exceptionDialog = element("exception-dialog");
 const exceptionFeedback = element("exception-feedback");
 const savedExceptionFeedback = element("saved-exception-feedback");
 const pendingExceptionFeedback = element("pending-exception-feedback");
-let exceptionDraft;
 let exceptionsRevision = 0;
 
 function resetExceptionForm() {
@@ -485,6 +496,12 @@ function editException(hostname, entry) {
   if (!entry.active) element("exception-form").requestSubmit();
 }
 
+async function applyException(host) {
+  if (await askAgain("Still want this exception?", `The extension will stop checking ${host}.`, "Apply exception")) {
+    void exceptionAction("activate-exception", host, {feedback: savedExceptionFeedback});
+  }
+}
+
 async function renderExceptions() {
   const revision = ++exceptionsRevision;
   clearTimeout(exceptionTimer);
@@ -519,12 +536,12 @@ async function renderExceptions() {
     const {availableAt, includeSubdomains} = pendingExceptions[host];
     const ready = Number.isFinite(availableAt) && availableAt <= now;
     const scope = includeSubdomains ? "Includes subdomains" : "This hostname only";
-    const timing = ready ? "Ready to apply" : "Available " + formatTime(availableAt);
+    const timing = ready ? `Ready to apply. Confirm by ${formatTime(availableAt + waitMs)}, or the request lapses` : "Available " + formatTime(availableAt);
     exceptionRow(pendingList, host, `${scope} · ${timing}`, [
-      ["Apply", () => exceptionAction("activate-exception", host, {feedback: savedExceptionFeedback}), !ready],
+      ["Apply", () => void applyException(host), !ready],
       ["Cancel", () => exceptionAction("cancel-exception", host, {feedback: pendingExceptionFeedback})]
     ]);
-    deadline.push(availableAt);
+    deadline.push(availableAt, availableAt + waitMs);
   }
   element("pending-exceptions").hidden = !pendingList.childElementCount;
   element("empty-exceptions").hidden = Boolean(list.childElementCount);
@@ -541,23 +558,16 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && (changes.exceptions || changes.pendingExceptions) &&
       !element("exceptions").hidden) void renderExceptions();
 });
-exceptionDialog.addEventListener("submit", event => {
-  const draft = exceptionDraft;
-  exceptionDraft = undefined;
-  if (draft && event.submitter?.value === "confirm") {
-    void exceptionAction("save-exception", draft.hostname, {includeSubdomains: draft.includeSubdomains});
-  }
-});
-exceptionDialog.addEventListener("cancel", () => { exceptionDraft = undefined; });
-element("exception-form").addEventListener("submit", event => {
+element("exception-form").addEventListener("submit", async event => {
   event.preventDefault();
   try {
     const host = exceptionHostname(element("exception-host").value);
     const includeSubdomains = element("exception-scope").value === "subdomains";
     const scope = includeSubdomains ? host + " and every subdomain below it" : host + " only";
-    element("exception-prompt").textContent = `This exception covers ${scope}. In Commitment mode, new or wider exceptions take 24 hours before you can apply them.`;
-    exceptionDraft = {hostname: host, includeSubdomains};
-    exceptionDialog.showModal();
+    if (await ask({title: "Save this exception?", confirm: "Save exception",
+      text: `This exception covers ${scope}. In Commitment mode, new or wider exceptions take 24 hours before you can apply them.`})) {
+      void exceptionAction("save-exception", host, {includeSubdomains});
+    }
   } catch (error) {
     setStatus(exceptionFeedback, error.message, "error");
   }
@@ -571,7 +581,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.setupStep) showSetupLink(changes.setupStep.newValue);
 });
 
-openView("overview");
+// The address remembers the section, so a refresh or a link opens the right one.
+const openFromAddress = () => openView(location.hash.slice(2));
+window.addEventListener("hashchange", openFromAddress);
+openFromAddress();
 
 window.addEventListener("focus", () => {
   if (!element("exceptions").hidden) void renderExceptions();

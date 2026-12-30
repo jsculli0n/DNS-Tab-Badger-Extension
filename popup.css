@@ -246,8 +246,25 @@ form > .actions:first-child, label + .actions { margin-top: 0; }
 .view-heading p { margin-block-start: 5px; }
 .health-panel { display: flex; align-items: center; gap: 14px; }
 .health-panel #health-time { margin-block-start: 4px; font-size: .9rem; }
-.settings-groups { display: grid; gap: 8px; }
-.settings-groups summary { min-block-size: 50px; background: var(--inset); }
+.health-panel > div { flex: 1; }
+.health-panel > button { flex: none; }
+#summary-next { margin-block-start: 4px; }
+.protection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding-block: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.protection:last-child { padding-block-end: 0; }
+.protection > .feedback, .protection > .more, .protection-panel { grid-column: 1 / -1; margin-block-start: 0; }
+.protection > .feedback:not(:empty) { margin-block: 6px; }
+.protection-text p { font-size: .9rem; margin-block-start: 2px; }
+.protection-panel { padding: 14px; margin-block-start: 8px; border-radius: 9px; background: var(--inset); }
+.protection-panel > * + * { margin-block-start: 12px; }
+.more > summary { inline-size: fit-content; color: var(--accent); font-size: .85rem; cursor: pointer; }
+.more > p { margin-block-start: 6px; font-size: .9rem; }
 #pending .actions, #lock-actions .actions { margin-block-start: 10px; }
 #pending-status, #domain-detail, .about-intro .tag + p { margin-block-start: 5px; }
 .provider-options { padding: 0; border: 0; min-inline-size: 0; }
@@ -322,6 +339,10 @@ dialog::backdrop { background: #0b2028ad; }
 .popup-context > span:last-child { min-inline-size: 0; overflow-wrap: anywhere; }
 .popup-context .status-symbol { inline-size: 12px; block-size: 12px; }
 .popup-context .status-symbol::after { inline-size: 3px; block-size: 3px; }
+#block-panel { margin-block-start: 10px; }
+#block-panel h2 { font-size: 1.05rem; }
+#block-panel > * + * { margin-block-start: 8px; }
+.popup footer #open { margin-inline-start: auto; }
 .popup-breakdown { margin-block-start: 10px; }
 .popup-breakdown > .disclosure-body { padding-block: 8px; }
 .popup #subject { color: var(--ink); font-weight: 640; }
@@ -379,9 +400,12 @@ dialog::backdrop { background: #0b2028ad; }
 .setup-card section { margin-block-start: 22px; }
 .setup-card section > * + * { margin-block-start: 11px; }
 .setup-card .setup-actions { justify-content: space-between; padding-block-start: 14px; border-block-start: 1px solid var(--line); }
-.setup-options { padding-inline-start: 20px; color: var(--muted); }
-.setup-options li + li { margin-block-start: 4px; }
-.setup-options strong { color: var(--ink); }
+.setup-options { display: grid; gap: 6px; padding: 0; border: 0; }
+.setup-options legend { padding: 0; margin-block-end: 8px; font-weight: 660; }
+.setup-options label { display: flex; align-items: center; gap: 12px; margin: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+.setup-options label:has(input:checked) { border-color: var(--accent); background: var(--inset); }
+.setup-options input { flex: none; }
+.setup-options small { display: block; font-weight: 400; }
 
 .policy { max-inline-size: 790px; margin-block-start: clamp(18px, 5vh, 55px); }
 .policy .brand h1 { font-size: clamp(1.35rem, 3.1vw, 1.9rem); }
@@ -398,6 +422,11 @@ dialog::backdrop { background: #0b2028ad; }
 @media (min-width: 500px) {
   .settings-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .form-grid, .card-grid, .provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 499px) {
+  .protection { grid-template-columns: minmax(0, 1fr) auto; }
+  .protection > .actions { grid-column: 1 / -1; }
+  .health-panel { flex-wrap: wrap; }
 }
 @media (min-width: 820px) {
   .workspace { grid-template-columns: 210px minmax(0, 1fr); }
