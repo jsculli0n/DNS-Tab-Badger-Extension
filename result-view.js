@@ -2,7 +2,7 @@ const answerLabels = {
   allowed: "Allowed",
   blocked: "Blocked",
   unavailable: "Unavailable",
-  pending: "Pending at decision time",
+  pending: "Not finished",
   nxdomain: "Domain not found",
   refused: "Refused",
   "no-address": "No address"

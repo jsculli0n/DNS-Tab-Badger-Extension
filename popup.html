@@ -8,28 +8,52 @@
   <script type="module" src="popup.js"></script>
 </head>
 <body>
+  <svg hidden>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="M12 3 5 5.6v5.6c0 4.4 2.9 7.8 7 9.8 4.1-2 7-5.4 7-9.8V5.6z"/><path d="m9 11.8 2.2 2.2L15.2 10"/></symbol>
+    <symbol id="icon-stop" viewBox="0 0 24 24"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M8 12h8"/></symbol>
+    <symbol id="icon-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></symbol>
+    <symbol id="icon-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.2m0 3.4v.1"/></symbol>
+    <symbol id="icon-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.4 5 12.6 0 18-5-5.4-5-12.6 0-18z"/></symbol>
+    <symbol id="icon-wait" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 7h9m6 0h1M4 17h1m6 0h9"/><circle cx="16" cy="7" r="2.7"/><circle cx="8" cy="17" r="2.7"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  </svg>
   <main class="popup">
     <header class="brand">
-      <img src="icon-48.png" alt="" width="34" height="34">
+      <img src="icon.png" alt="" width="30" height="30">
       <h1>DNS Tab Badger</h1>
-      <span id="lock" class="tag" hidden></span>
+      <span id="lock" class="tag" title="A password protects the settings" hidden><svg class="icon" aria-hidden="true"><use href="#icon-lock"/></svg><span class="sr-only">Settings are locked</span></span>
+      <button id="open" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Settings</button>
     </header>
-    <section id="verdict" class="result-panel popup-verdict" aria-labelledby="result" data-state="checking">
-      <div class="popup-context"><span class="status-symbol" aria-hidden="true"></span><span id="context">This tab</span></div>
-      <div role="status"><h2 id="result">Reading tab status…</h2><p id="explanation"></p></div>
-      <p id="timing" class="form-hint" hidden></p>
+    <section id="verdict" class="popup-verdict" aria-labelledby="result" data-state="checking">
+      <span class="verdict-icon" aria-hidden="true"><svg class="icon"><use id="verdict-icon" href="#icon-wait"/></svg></span>
+      <div class="verdict-text">
+        <p id="context">This tab</p>
+        <div role="status"><h2 id="result">Reading tab status…</h2><p id="explanation"></p></div>
+        <p id="timing" hidden></p>
+      </div>
       <button class="button-primary" id="retry" type="button" hidden>Retry check</button>
       <button class="button-primary" id="check" type="button" hidden>Check this site</button>
     </section>
-    <details class="disclosure popup-breakdown" id="breakdown" hidden>
-      <summary>How was this decided?</summary>
-      <div class="disclosure-body">
+    <p id="feedback" class="feedback" role="status"></p>
+    <details class="popup-section popup-breakdown" id="breakdown" hidden>
+      <summary>
+        <span class="row-title" id="breakdown-title">DNS filters</span>
+        <span class="row-value" id="answered"></span>
+        <span id="meter" class="meter" aria-hidden="true"></span>
+      </summary>
+      <div class="breakdown-body">
         <p id="subject" hidden></p>
-        <dl id="answers" class="answer-list" aria-label="DNS provider replies" hidden></dl>
+        <dl id="answers" class="answer-list" aria-label="DNS filter replies" hidden></dl>
       </div>
     </details>
-    <p id="feedback" class="feedback" role="status"></p>
-    <section id="block-panel" class="inset" aria-labelledby="block-question" hidden>
+    <button class="popup-section popup-protections" id="protections" type="button" hidden>
+      <span class="row-title">Protections</span>
+      <span class="row-value" id="protections-count"></span>
+      <span class="protection-chips" id="protection-chips"></span>
+    </button>
+    <button id="block" type="button" hidden></button>
+    <section id="block-panel" class="popup-section" aria-labelledby="block-question" hidden>
       <h2 id="block-question"></h2>
       <p>It covers all subdomains and starts now. Removing it later takes 24 hours.</p>
       <div class="actions">
@@ -37,10 +61,6 @@
         <button id="block-yes" class="button-primary" type="button">Block site</button>
       </div>
     </section>
-    <footer>
-      <button id="block" type="button" hidden>Block this site</button>
-      <button id="open" class="button-primary" type="button">Open settings</button>
-    </footer>
   </main>
 </body>
 </html>

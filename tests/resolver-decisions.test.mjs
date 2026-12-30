@@ -1066,6 +1066,7 @@ test("the popup blocks the current site and setup turns on protections, unless s
   const setup = getURL("setup.html");
   await navigate("https://www.popup-block.example/");
   assert.equal((await send("tab-status", {}, popup)).blockHost, "popup-block.example");
+  assert.equal((await send("tab-status", {}, popup)).protections.strictSearch.enabled, false);
   await local.set({settingsLock: {}});
   assert.equal((await send("tab-status", {}, popup)).blockHost, null);
   assert.match((await send("block-tab", {hostname: "popup-block.example"}, popup)).error, /Unlock/);
