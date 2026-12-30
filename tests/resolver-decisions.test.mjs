@@ -797,7 +797,7 @@ test("the badge survives a page or notice that commits after its check", async (
   cloudflareResult = "blocked";
   await navigate("https://badge-blocked.example.org/");
   await commit(tab.url);
-  assert.equal(badge.text, "STOP");
+  assert.equal(badge.text, "NO");
   assert.notEqual(badge.color, positive);
 });
 
@@ -842,7 +842,7 @@ test("private tabs go blank when stopped and resume without the checking page", 
     await failGate("https://private-blocked.example.org/");
     assert.equal(tab.url, "about:blank#site-stopped");
     await commit(tab.url);
-    assert.equal(badge.text, "STOP");
+    assert.equal(badge.text, "NO");
     const status = await send("tab-status", {}, getURL("popup.html"));
     assert.equal(status.verdict.state, "blocked");
     assert.equal(status.onNotice, true);
