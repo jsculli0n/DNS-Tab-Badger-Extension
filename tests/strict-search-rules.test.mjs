@@ -41,6 +41,12 @@ test("strict search leaves searches that are already strict untouched", () => {
     google + "q=a&safe=active&ssui=on",
     // Other extensions use the other values Google treats as strict.
     ...["high", "on", "strict", "vss"].map(value => google + `safe=${value}&q=a%20b&c`),
+    // Some extensions add their own setting after ours instead of replacing it.
+    google + "q=a&safe=active&safe=strict",
+    google + "q=a&safe=active&sca=x&safe=strict#top",
+    "https://www.bing.com/search?q=a&adlt=strict&adlt=strict",
+    "https://search.yahoo.com/search?p=a&vm=r&vm=r",
+    "https://html.duckduckgo.com/html/?q=a&kp=1&kp=1",
     "https://www.bing.com/search?adlt=strict&q=a",
     "https://uk.search.yahoo.com/search?vm=r&p=a",
     "https://html.duckduckgo.com/html/?kp=1&q=a",
@@ -57,6 +63,9 @@ test("strict search replaces missing, weaker and conflicting settings", () => {
     [google + "q=a&safe=activex", google + "q=a&safe=active"],
     [google + "q=a&SAFE=strict", google + "q=a&SAFE=strict&safe=active"],
     [google + "q=a&safe=active&safe=off", google + "q=a&safe=active"],
+    [google + "q=a&safe=active&safe=strict&safe=off", google + "q=a&safe=active"],
+    ["https://www.bing.com/search?adlt=off&q=a&adlt=strict", "https://www.bing.com/search?q=a&adlt=strict"],
+    ["https://www.bing.com/search?adlt=off&q=a&adlt=strict&adlt=strict", "https://www.bing.com/search?q=a&adlt=strict"],
     [google + "q=a#?safe=active", google + "q=a&safe=active#?safe=active"],
     ["https://www.bing.com/search?q=a&safe=active&adlt=off", "https://www.bing.com/search?q=a&safe=active&adlt=strict"],
     ["https://www.bing.com/Search?adlt=strict&q=a&adlt=off", "https://www.bing.com/Search?q=a&adlt=strict"],
@@ -68,4 +77,13 @@ test("strict search replaces missing, weaker and conflicting settings", () => {
     ["https://bing.@www.google.com/search?adlt=strict&q=a", "https://bing.@www.google.com/search?adlt=strict&q=a&safe=active"],
     ["https://name@duckduckgo.com/?q=a", "https://name@safe.duckduckgo.com/?q=a"]
   ]) assert.equal(finalUrl(from), to);
+});
+
+test("strict search settles when another extension keeps adding its own setting", () => {
+  let url = finalUrl(google + "q=a&sca=x");
+  let loads = 1;
+  while (!url.includes("safe=strict")) {
+    url = finalUrl(url + "&safe=strict");
+    assert.ok(++loads <= 2, "The page keeps reloading");
+  }
 });
