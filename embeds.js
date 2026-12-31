@@ -18,7 +18,8 @@ let generation = 0;
 let writes = Promise.resolve();
 
 const ready = chrome.storage.session.get(storageKey).then(data => {
-  if (Array.isArray(data[storageKey])) decisions = new Map(data[storageKey]);
+  const saved = data[storageKey];
+  if (Array.isArray(saved)) decisions = new Map(saved.filter(([, {until}]) => until > Date.now()));
 }).catch(() => {});
 
 // Known blocked hosts are refused by the browser before an embedded page starts loading.
@@ -65,11 +66,13 @@ async function filterResult(hostname) {
     if (started !== generation) return "unavailable";
     // An unverified embedded page is left alone, because pages often embed many hosts.
     const lifetime = result === "allowed" && unavailable.length ? hour / 12 : lifetimes[result] ?? hour / 12;
+    // An expired block still has a browser rule, which must go once the site is allowed.
+    const wasBlocked = decisions.get(hostname)?.result === "blocked";
     decisions.delete(hostname);
     decisions.set(hostname, {result, until: Date.now() + lifetime});
     if (decisions.size > limit) decisions.delete(decisions.keys().next().value);
     await chrome.storage.session.set({[storageKey]: [...decisions]});
-    if (result === "blocked") await syncEmbedRules();
+    if (result === "blocked" || wasBlocked) await syncEmbedRules();
     return result;
   })().finally(() => {
     if (pending.get(hostname) === work) pending.delete(hostname);

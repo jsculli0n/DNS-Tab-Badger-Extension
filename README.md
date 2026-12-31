@@ -131,10 +131,25 @@ Turn on **Commitment mode** under **Protection** to wait 24 hours before applyin
 
 DNS lookups send the hostname to the enabled DNS providers. The extension stores settings and exceptions in your browser profile, with recent site checks kept for the browser session. Read the [privacy policy](PRIVACY.md) here or open it from **Help & about** in settings. For bug reports, open a [GitHub issue](https://github.com/jsculli0n/DNS-Tab-Badger-Extension/issues) and leave out private URLs, passwords, and personal resolver IDs or tokens.
 
-## Run the tests
+## Development
 
-Use Node.js 24 to run the resolver tests with simulated DNS responses.
+The extension is plain JavaScript modules with no build step and no dependencies. To try a change, load the repository folder as an unpacked extension.
+
+| Files | Role |
+| --- | --- |
+| `background.js` | Watches navigation, decides whether a tab may continue, sets the badge and answers the extension’s pages |
+| `dns.js`, `filters.js`, `providers.js`, `profiles.js`, `filter-reach.js` | DNS lookups, the list of providers, and the combined decision |
+| `allowed-cache.js`, `first-visit.js`, `checking.*` | Saved decisions and the check before a page loads |
+| `embeds.js`, `protections.js`, `rules-*.json` | Embedded pages, Strict search and YouTube Restricted Mode |
+| `exceptions.js`, `block-list.js`, `pending-changes.js`, `settings-lock.js` | Exceptions, blocked sites, 24-hour waits and the settings password |
+| `popup.*`, `settings*`, `setup.*`, `blocked.*`, `confirm.js`, `result-view.js` | Pages and their shared parts. `popup.css` styles them all |
+
+A new DNS provider needs an entry in `providers.js`, and its address in both `host_permissions` and `connect-src` in `manifest.json`. A test compares them.
+
+Use Node.js 24 to run the tests with simulated DNS responses and browser APIs.
 
 ```sh
 node --test
 ```
+
+The tests do not start a browser, so also try navigation changes in Chrome or Edge. Failures in background work appear in the service worker’s console, opened from the extensions page, without site names.

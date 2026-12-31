@@ -1,16 +1,12 @@
 import {addFilterOptions, selectedIds, selectionText} from "./filter-options.js";
 import {minimumFilters} from "./providers.js";
-import {setStatus} from "./result-view.js";
+import {send, setStatus} from "./result-view.js";
 
 const byId = id => document.getElementById(id);
 const sections = [...document.querySelectorAll("main section")];
 const steps = [...byId("progress").children];
 const controls = [...document.querySelectorAll("button")];
 const status = byId("setup-status");
-
-async function getProfileStatus() {
-  return send({type: "profile-status"});
-}
 
 const siteAccess = {origins: ["http://*/*", "https://*/*"]};
 const options = [...byId("setup-options").querySelectorAll("input")];
@@ -21,12 +17,6 @@ function showFinish() {
   byId("finish").textContent = count ? `Turn on ${count} and finish` : "Finish";
 }
 byId("setup-options").addEventListener("change", showFinish);
-
-async function send(message) {
-  const reply = await chrome.runtime.sendMessage(message);
-  if (!reply || reply.error) throw new Error(reply?.error || "Couldn’t contact the extension. Reopen setup and try again.");
-  return reply;
-}
 
 // Protections that are already on can only be turned off in settings.
 async function showOptions() {
@@ -98,7 +88,7 @@ async function run(action, progress = "Opening setup…") {
 async function show(step) {
   if (step === 0) await showFilters();
   if (step === 1 || step === 2) {
-    const {configured, activeName} = await getProfileStatus();
+    const {configured, activeName} = await send({type: "profile-status"});
     byId("profile-info").textContent = configured
       ? "Connected to " + activeName + ". Find it under DNS filters in settings."
       : "A personal profile is optional. Add one to check sites against your own filtering rules.";

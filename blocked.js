@@ -1,6 +1,6 @@
 import {blockListLabel} from "./block-list.js";
 import {contactLink, readBlockPage, readBlockPagePreview} from "./block-page.js";
-import {setStatus} from "./result-view.js";
+import {send, setStatus} from "./result-view.js";
 
 const id = key => document.getElementById(key);
 const messages = {
@@ -10,12 +10,6 @@ const messages = {
   unavailable: ["Site could not be verified", "The filters could not verify this site. Retry when your connection is ready."],
   "check-error": ["Site check failed", "DNS Tab Badger couldn’t complete the check. You can retry or leave this site."]
 };
-
-async function send(type) {
-  const response = await chrome.runtime.sendMessage({type});
-  if (!response || response.error) throw new Error(response?.error || "Notice details unavailable.");
-  return response;
-}
 
 function showNotice(state, title, reason) {
   id("notice-card").dataset.state = state;
@@ -80,7 +74,7 @@ async function load() {
   id("support").hidden = true;
   endPause();
   showNotice("ready", "Site stopped", "Opening the notice…");
-  const info = preview ? {hostname: "example.com", result: "blocked"} : await send("details");
+  const info = preview ? {hostname: "example.com", result: "blocked"} : await send({type: "details"});
   if (hash !== location.hash) return;
   const blocked = info.result === "blocked";
   if (blocked) await showPersonalPage(hash === "#preview-draft").catch(() => {});
@@ -115,7 +109,7 @@ id("retry").addEventListener("click", async () => {
   id("retry").disabled = true;
   setStatus(id("retry-status"), "Checking again…", "checking");
   try {
-    await send("retry");
+    await send({type: "retry"});
   } catch (error) {
     if (hash !== location.hash) return;
     setStatus(id("retry-status"), error.message, "error");

@@ -1,4 +1,4 @@
-import {renderAnswers, setStatus} from "./result-view.js";
+import {renderAnswers, send, setStatus} from "./result-view.js";
 import {blockListLabel} from "./block-list.js";
 import {answerCount, isPersonalProviderLabel} from "./providers.js";
 
@@ -128,8 +128,7 @@ function render({verdict, onNotice, retryToken:token, lockEnabled, blockHost:hos
 async function refresh() {
   const request = ++revision;
   try {
-    const data = await chrome.runtime.sendMessage({type:"tab-status"});
-    if (!data?.verdict) throw Error();
+    const data = await send({type:"tab-status"});
     if (request === revision) render(data);
   } catch {
     if (request === revision) {
@@ -142,8 +141,7 @@ async function runCheck(button, message, progress) {
   button.disabled = true;
   setStatus(byId("feedback"), progress, "checking");
   try {
-    const reply = await chrome.runtime.sendMessage(message);
-    if (!reply || reply.error) throw Error(reply?.error || "Couldn’t complete the check.");
+    await send(message);
     await refresh();
     byId("feedback").textContent = "";
   } catch (error) {

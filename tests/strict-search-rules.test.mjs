@@ -62,6 +62,10 @@ test("strict search replaces missing, weaker and conflicting settings", () => {
     ["https://www.bing.com/Search?adlt=strict&q=a&adlt=off", "https://www.bing.com/Search?q=a&adlt=strict"],
     ["https://search.yahoo.com/search?p=a&vm=p", "https://search.yahoo.com/search?p=a&vm=r"],
     ["https://lite.duckduckgo.com/lite/?kp=1&kp=-2", "https://lite.duckduckgo.com/lite/?kp=1"],
-    ["https://duckduckgo.com/?q=a", "https://safe.duckduckgo.com/?q=a"]
+    ["https://duckduckgo.com/?q=a", "https://safe.duckduckgo.com/?q=a"],
+    // A user name in the address must not lead around the rules.
+    ["https://name:word@www.google.com/search?q=a", "https://name:word@www.google.com/search?q=a&safe=active"],
+    ["https://bing.@www.google.com/search?adlt=strict&q=a", "https://bing.@www.google.com/search?adlt=strict&q=a&safe=active"],
+    ["https://name@duckduckgo.com/?q=a", "https://name@safe.duckduckgo.com/?q=a"]
   ]) assert.equal(finalUrl(from), to);
 });

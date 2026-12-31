@@ -20,6 +20,8 @@ function event() {
 }
 
 const local = storage();
+let localAccess;
+local.setAccessLevel = async ({accessLevel}) => { localAccess = accessLevel; };
 const session = storage();
 const tab = {id: 1};
 const getURL = path => `chrome-extension://test/${path}`;
@@ -168,8 +170,8 @@ function check(domain) {
 }
 
 function hasApprovalRule(url) {
-  return sessionRules.some(rule => rule.action?.type === "allow" &&
-    rule.condition.regexFilter && new RegExp(rule.condition.regexFilter, "i").test(url));
+  return sessionRules.some(rule => rule.action?.type === "allow" && rule.priority === 3 &&
+    new RegExp(rule.condition.regexFilter, "i").test(url));
 }
 
 async function navigate(url) {
@@ -408,6 +410,9 @@ test("upgrade caps saved approvals and first-visit checks reuse approvals for on
   assert.equal(fresh.until, now + hour);
   assert.equal(hasApprovalRule(freshUrl), true);
   assert.equal(hasApprovalRule(freshUrl + "next"), true);
+  assert.equal(hasApprovalRule("https://name:word@example.net/next"), true);
+  assert.equal(hasApprovalRule("https://example.net@other.com/"), false);
+  assert.equal(hasApprovalRule("https://other.com/@example.net/"), false);
   assert.equal(hasApprovalRule("https://sub.example.net/"), false);
   assert.equal(hasApprovalRule("https://example.net.other.com/"), false);
   chrome.webNavigation.onCommitted.emit({tabId: tab.id, frameId: 0, url: freshUrl, transitionQualifiers: []});
@@ -817,7 +822,12 @@ test("an upgrade replaces the saved first-visit rule", async () => {
   chrome.runtime.onInstalled.emit({reason: "update"});
   await setImmediate();
   assert.equal(dynamicRules.length, 1);
-  assert.match("https://my_site.example.org/", new RegExp(dynamicRules[0].condition.regexFilter));
+  const gate = new RegExp(dynamicRules[0].condition.regexFilter);
+  assert.match("https://my_site.example.org/", gate);
+  // A user name in the address must not lead around the check.
+  assert.match("https://name:word@example.org/", gate);
+  assert.match("https://name@example.org:8443/", gate);
+  assert.doesNotMatch("https://localhost/@example.org/", gate);
 });
 
 test("private tabs go blank when stopped and resume without the checking page", async () => {
@@ -984,7 +994,7 @@ test("the block list covers subdomains, wins over exceptions and drops saved app
   await send("remove-exception", {hostname: "www.trigger.example"});
 });
 
-test("a blocked embedded page is emptied and refused afterwards", async () => {
+test("a blocked embedded page is emptied and refused afterwards", async t => {
   await useFilters("blocked");
   const load = async (frameId, url) => {
     frames.set(frameId, {url});
@@ -1011,6 +1021,17 @@ test("a blocked embedded page is emptied and refused afterwards", async () => {
   publicResult = "unavailable";
   await load(6, "https://unverified.example.net/");
   assert.deepEqual(emptiedFrames, [5]);
+
+  // Once a saved block expires, a site the filters now allow loses its browser rule too.
+  publicResult = "blocked";
+  await load(7, "https://changed.example.net/");
+  assert.ok(blockedHosts().includes("changed.example.net"));
+  const later = Date.now() + 25 * 60 * 60_000;
+  const clock = t.mock.method(Date, "now", () => later);
+  publicResult = "allowed";
+  await load(7, "https://changed.example.net/");
+  assert.ok(!blockedHosts().includes("changed.example.net"));
+  clock.mock.restore();
   await turnOff("embeds");
   assert.deepEqual(blockedHosts(), []);
 });
@@ -1081,4 +1102,50 @@ test("the popup blocks the current site and setup turns on protections, unless s
   assert.equal(status.youtube.enabled, false);
   await turnOff("strictSearch");
   assert.equal((await send("filter-status", {}, getURL("settings.html") + "#/filters")).pending, null);
+});
+
+test("a download or an empty reply keeps the result of the page that stays open", async () => {
+  await useFilters("allowed");
+  const page = "https://stays.example.net/";
+  const abort = async url => {
+    chrome.webNavigation.onErrorOccurred.emit({tabId: tab.id, frameId: 0, url, error: "net::ERR_ABORTED"});
+    for (let i = 0; i < 5; i++) await setImmediate();
+    return (await session.get("verdict:1"))["verdict:1"];
+  };
+  await navigate(page);
+  chrome.webNavigation.onCommitted.emit({tabId: tab.id, frameId: 0, url: page, transitionQualifiers: []});
+  tab.pendingUrl = "https://files.example.org/a.zip";
+  onBeforeNavigate.emit({url: tab.pendingUrl, tabId: tab.id, frameId: 0});
+  for (let i = 0; i < 5; i++) await setImmediate();
+  // While another page is still loading, its own result stands.
+  assert.equal((await abort(tab.pendingUrl)).hostname, "files.example.org");
+  const url = tab.pendingUrl;
+  delete tab.pendingUrl;
+  badge.text = "";
+  assert.equal((await abort(url)).hostname, "stays.example.net");
+  assert.equal(badge.text, "OK");
+});
+
+test("a slow site check does not hold up settings, and only listed pages get replies", async () => {
+  await useFilters("allowed");
+  cloudflareResult = "pending";
+  let finished = false;
+  const checking = send("check-domain", {domain: "https://slow-check.example.net"}).then(() => { finished = true; });
+  await setImmediate();
+  assert.ok((await send("protection-status")).firstVisit);
+  assert.equal(finished, false);
+  respondToPublic("allowed");
+  await checking;
+  cloudflareResult = undefined;
+
+  const reply = (sender, type) => onMessage.emit({type}, sender, () => assert.fail("No reply expected"));
+  const settingsUrl = getURL("settings.html");
+  assert.equal(reply({url: "https://example.com/", tab, frameId: 0, documentId: "x"}, "protection-status"), undefined);
+  assert.equal(reply({url: settingsUrl, tab, frameId: 3, documentId: "x"}, "protection-status"), undefined);
+  assert.equal(reply({url: getURL("checking.html") + "#https://example.com/", tab, frameId: 3}, "first-visit-check"), undefined);
+  assert.equal(reply({url: getURL("checking.html") + "#https://example.com/", tab, frameId: 0}, "clear-allowed"), undefined);
+  for (const page of ["popup.html", "setup.html"]) {
+    assert.match((await send("clear-allowed", {}, getURL(page))).error, /Unknown request/);
+  }
+  assert.equal(localAccess, "TRUSTED_CONTEXTS");
 });

@@ -1,5 +1,5 @@
 import {ask, askAgain} from "./confirm.js";
-import {formatTime, setStatus} from "./result-view.js";
+import {formatTime, send, setStatus} from "./result-view.js";
 
 const id = name => document.getElementById(name);
 const accessPage = id("access-page");
@@ -9,18 +9,13 @@ const unlockStatus = id("unlock-status");
 const lockFeedback = id("lock-feedback");
 const actionButtons = [...document.querySelectorAll("#unlock button, #enable-lock button, #lock-actions button")];
 
-async function send(type, password) {
-  const reply = await chrome.runtime.sendMessage({type,password});
-  if (!reply || reply.error) throw Error(reply?.error || "Reopen settings and try again.");
-  return reply;
-}
 let shown = false;
 let waitOver = false;
 let actionInProgress = false;
 let revision = 0;
 async function render() {
   const generation = ++revision;
-  const {enabled,unlocked,pending} = await send("lock-status");
+  const {enabled,unlocked,pending} = await send({type: "lock-status"});
   if (generation !== revision) return;
   if (!unlocked && shown) { location.reload(); return; }
   const openingLockPage = lockPage.hidden;
@@ -54,7 +49,7 @@ async function act(type, password) {
   const feedback = type === "unlock" ? unlockStatus : lockFeedback;
   setStatus(feedback, type === "unlock" ? "Checking password…" : "Saving change…", "checking");
   try {
-    const {availableAt} = await send(type,password);
+    const {availableAt} = await send({type, password});
     id("unlock").reset();
     id("enable-lock").reset();
     feedback.textContent = "";

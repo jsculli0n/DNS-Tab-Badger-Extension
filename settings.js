@@ -256,8 +256,7 @@ domainForm.addEventListener("submit", async event => {
       refused: ["Lookup refused", `${provider} declined the lookup for ${hostname}.`],
       unavailable: ["Site could not be verified", isPersonalProviderLabel(provider)
         ? `Your required personal DNS profile couldn’t verify ${hostname}.`
-        : `The enabled providers couldn’t verify ${hostname}.`],
-      "no-address": ["No address found", `There was no IP address for ${hostname}.`]
+        : `The enabled providers couldn’t verify ${hostname}.`]
     };
     const [title, detail] = messages[state] || ["Site check unavailable", "Try the lookup again."];
     showDomainResult(state, title, detail, answers);
@@ -314,7 +313,7 @@ function renderFilterSettings({selection, pending}) {
   pendingFilters = pending;
   clearTimeout(filterTimer);
   if (pending) {
-    const next = Date.now() < pending.availableAt ? pending.availableAt : pending.availableAt + 24 * 60 * 60 * 1000;
+    const next = Date.now() < pending.availableAt ? pending.availableAt : pending.availableAt + waitMs;
     filterTimer = setTimeout(() => void loadFilters().catch(() => {}), next - Date.now() + 50);
   }
   const names = publicFilters.filter(({id}) => pending?.remove.includes(id)).map(({name}) => name).join(", ");
@@ -369,7 +368,7 @@ function showHealth(health) {
   lastHealth = health;
   showCheckProblem(health.state);
   updateFilterForm();
-  const labels = {ok: "Site allowed", blocked: "Site blocked", refused: "Lookup refused", nxdomain: "Domain not found", exception: "Site exception applied", partial: "Site allowed, but a usual filter did not answer", unavailable: "Site check unavailable", "check-error": "Extension check failed", setup: "Setup needed", error: "Could not stop a site", ready: "Waiting for your first site check"};
+  const labels = {ok: "Site allowed", blocked: "Site blocked", refused: "Lookup refused", nxdomain: "Domain not found", exception: "Site exception applied", partial: "Site allowed, but a usual filter did not answer", unavailable: "Site check unavailable", "check-error": "Extension check failed", error: "Could not stop a site", ready: "Waiting for your first site check"};
   // A blocked site means the filters worked, so it is not shown as a problem.
   element("health-card").dataset.state = health.state === "blocked" ? "ready" : health.state;
   element("health").textContent = labels[health.state] || "Site check status unavailable";

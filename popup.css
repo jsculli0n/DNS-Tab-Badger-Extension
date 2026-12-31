@@ -167,7 +167,6 @@ form > .actions:first-child, label + .actions { margin-top: 0; }
 .card-heading { justify-content: space-between; }
 .card-footer { padding-block-start: 12px; border-block-start: 1px solid var(--line); }
 .card-footer > * + * { margin-block-start: 6px; }
-.card-grid { display: grid; gap: 14px; }
 
 .disclosure { border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
 .card.disclosure { padding: 0; border-radius: 15px; }
@@ -500,7 +499,7 @@ dialog::backdrop { background: #0b2028ad; }
 
 @media (min-width: 500px) {
   .settings-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .form-grid, .card-grid, .provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-grid, .provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 499px) {
   .protection { grid-template-columns: minmax(0, 1fr) auto; }
