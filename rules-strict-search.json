@@ -26,6 +26,15 @@
     }
   },
   {
+    "id": 31, "priority": 13,
+    "action": {"type": "redirect", "redirect": {"regexSubstitution": "\\0"}},
+    "condition": {
+      "regexFilter": "^https?://([^/?#@]*@)?[^/?#@]*google\\.[^/?#@]*/[^?#]*\\?([^#]*&)?safe=(active|high|on|strict|vss)(#|$)",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
     "id": 2, "priority": 10,
     "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["adlt"], "addOrReplaceParams": [{"key": "adlt", "value": "strict"}]}}}},
     "condition": {
@@ -52,6 +61,24 @@
     }
   },
   {
+    "id": 32, "priority": 13,
+    "action": {"type": "redirect", "redirect": {"regexSubstitution": "\\0"}},
+    "condition": {
+      "regexFilter": "^https?://([^/?#@]*@)?[^/?#@]*bing\\.[^/?#@]*/[^?#]*\\?([^#]*&)?adlt=strict&adlt=strict(#|$)",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
+    "id": 42, "priority": 14,
+    "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["adlt"], "addOrReplaceParams": [{"key": "adlt", "value": "strict"}]}}}},
+    "condition": {
+      "regexFilter": "^https?://([^/?#@]*@)?[^/?#@]*bing\\.[^/?#@]*/[^?#]*\\?([^#]*&)?adlt=[^#]*&adlt=[^#]*&adlt=",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
     "id": 3, "priority": 10,
     "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["vm"], "addOrReplaceParams": [{"key": "vm", "value": "r"}]}}}},
     "condition": {
@@ -73,6 +100,24 @@
     "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["vm"], "addOrReplaceParams": [{"key": "vm", "value": "r"}]}}}},
     "condition": {
       "regexFilter": "^https?://([^/?#@]*@)?[^/?#@]*yahoo\\.[^/?#@]*/[^?#]*\\?([^#]*&)?vm=[^#]*&vm=",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
+    "id": 33, "priority": 13,
+    "action": {"type": "redirect", "redirect": {"regexSubstitution": "\\0"}},
+    "condition": {
+      "regexFilter": "^https?://([^/?#@]*@)?[^/?#@]*yahoo\\.[^/?#@]*/[^?#]*\\?([^#]*&)?vm=r&vm=r(#|$)",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
+    }
+  },
+  {
+    "id": 43, "priority": 14,
+    "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["vm"], "addOrReplaceParams": [{"key": "vm", "value": "r"}]}}}},
+    "condition": {
+      "regexFilter": "^https?://([^/?#@]*@)?[^/?#@]*yahoo\\.[^/?#@]*/[^?#]*\\?([^#]*&)?vm=[^#]*&vm=[^#]*&vm=",
       "isUrlFilterCaseSensitive": true,
       "resourceTypes": ["main_frame", "sub_frame", "xmlhttprequest"]
     }
@@ -107,6 +152,24 @@
     "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["kp"], "addOrReplaceParams": [{"key": "kp", "value": "1"}]}}}},
     "condition": {
       "regexFilter": "^https?://([^/?#@]*@)?[^/?#@]*duckduckgo\\.[^/?#@]*/[^?#]*\\?([^#]*&)?kp=[^#]*&kp=",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 35, "priority": 13,
+    "action": {"type": "redirect", "redirect": {"regexSubstitution": "\\0"}},
+    "condition": {
+      "regexFilter": "^https?://([^/?#@]*@)?[^/?#@]*duckduckgo\\.[^/?#@]*/[^?#]*\\?([^#]*&)?kp=1&kp=1(#|$)",
+      "isUrlFilterCaseSensitive": true,
+      "resourceTypes": ["main_frame", "sub_frame"]
+    }
+  },
+  {
+    "id": 45, "priority": 14,
+    "action": {"type": "redirect", "redirect": {"transform": {"queryTransform": {"removeParams": ["kp"], "addOrReplaceParams": [{"key": "kp", "value": "1"}]}}}},
+    "condition": {
+      "regexFilter": "^https?://([^/?#@]*@)?[^/?#@]*duckduckgo\\.[^/?#@]*/[^?#]*\\?([^#]*&)?kp=[^#]*&kp=[^#]*&kp=",
       "isUrlFilterCaseSensitive": true,
       "resourceTypes": ["main_frame", "sub_frame"]
     }
