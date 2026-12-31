@@ -50,8 +50,8 @@ export async function updateProfile(message) {
   try {
     const settings = await currentSettings();
     if (message.type === "cancel-change") {
-      const {pending, ...active} = settings;
-      await chrome.storage.local.set({settings: active});
+      delete settings.pending;
+      await chrome.storage.local.set({settings});
     } else if (message.type === "activate-change") {
       const change = settings.pending;
       if (!change || Date.now() < change.availableAt) {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DNS Tab Badger",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "minimum_chrome_version": "123",
   "description": "Check sites with family DNS filters and an optional personal Control D, NextDNS, or SafeDNS profile.",
   "permissions": [
@@ -34,6 +34,9 @@
       {"id": "strict-search", "enabled": false, "path": "rules-strict-search.json"},
       {"id": "youtube-restricted", "enabled": false, "path": "rules-youtube.json"}
     ]
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://dns.controld.com https://dns.nextdns.io https://doh.safedns.com https://*.doh.safedns.com https://freedns.controld.com https://doh.cleanbrowsing.org https://family.cloudflare-dns.com https://family.adguard-dns.com https://familyshield.opendns.com https://family.canadianshield.cira.ca https://child.joindns4.eu; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
   },
   "action": {
     "default_title": "DNS Tab Badger",

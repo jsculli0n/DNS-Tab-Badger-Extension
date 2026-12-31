@@ -18,6 +18,7 @@ test("the checking screen stays hidden for fast approvals and shows slow checks 
   let reply;
   globalThis.chrome = {runtime: {sendMessage: () => new Promise(resolve => { reply = resolve; })}};
   const resumed = [];
+  globalThis.history = {length: 2};
   globalThis.location = {replace: url => resumed.push(url)};
 
   await import("../checking.js?fast");
@@ -27,6 +28,11 @@ test("the checking screen stays hidden for fast approvals and shows slow checks 
   t.mock.timers.tick(1_000);
   assert.deepEqual(resumed, [target]);
   assert.equal(elements.get("checking-page").hidden, true);
+  // A download leaves the tab here, so the page must not stay blank.
+  t.mock.timers.tick(2_000);
+  assert.equal(elements.get("checking-page").hidden, false);
+  assert.equal(elements.get("checking-card").dataset.state, "ok");
+  assert.equal(elements.get("back").hidden, false);
 
   elements.clear();
   await import("../checking.js?slow");

@@ -1,3 +1,5 @@
+import {localSuffixes} from "./dns.js";
+
 // The persistent redirect rule is also the user's saved on/off setting.
 const dnr = chrome.declarativeNetRequest;
 const gateId = 1;
@@ -9,7 +11,10 @@ export const embedRuleIds = [2_000_000_001, 2_000_000_002];
 const resolverOrigins = chrome.runtime.getManifest().host_permissions;
 export const gatePage = chrome.runtime.getURL("checking.html");
 export const webOrigins = ["http://*/*", "https://*/*"];
-const localSuffixes = ["local","localhost","lan","internal","test","invalid","arpa","onion","home"];
+// An address can carry a user name and password before its hostname. Rules that
+// overlook them let https://name@site.example/ around the check.
+const addressStart = "^https?://([^/?#@]*@)?";
+const hostRule = hostname => addressStart + hostname.replaceAll(".", "\\.") + "\\.?(:[0-9]+)?/";
 let ruleChanges = Promise.resolve();
 
 function updateRules(change) {
@@ -62,7 +67,7 @@ async function turnOffGate() {
   if (rules.length) await dnr.updateSessionRules({removeRuleIds:rules.map(rule => rule.id)});
   await chrome.alarms.clear(approvalExpiryAlarm);
   const hadResolverAccess = await chrome.permissions.contains({origins: resolverOrigins});
-  let reloading = false;
+  let reloading;
   try {
     await releaseWebAccess();
   } finally {
@@ -80,7 +85,7 @@ const gateRule = {
   id:gateId, priority:1,
   action:{type:"redirect",redirect:{regexSubstitution:gatePage + "#\\0"}},
   condition:{
-    regexFilter:"^https?://([a-z0-9_-]+\\.)+[a-z][a-z0-9-]*\\.?(:[0-9]+)?/.*",
+    regexFilter:addressStart + "([a-z0-9_-]+\\.)+[a-z][a-z0-9-]*\\.?(:[0-9]+)?/.*",
     excludedRequestDomains:localSuffixes, resourceTypes:["main_frame"], requestMethods:["get"]
   }
 };
@@ -132,8 +137,7 @@ export function syncApprovalRules(readApprovals) {
       await chrome.alarms.create(approvalExpiryAlarm, {when: expires});
     }
     const rules = await dnr.getSessionRules();
-    const wanted = new Set(approvals.map(({hostname}) =>
-      "^https?://" + hostname.replaceAll(".", "\\.") + "\\.?(:[0-9]+)?/"));
+    const wanted = new Set(approvals.map(({hostname}) => hostRule(hostname)));
     // Keep rules that still apply, so one new approval does not rewrite the rest.
     const usedIds = new Set();
     const removeRuleIds = [];
@@ -160,13 +164,14 @@ export function syncApprovalRules(readApprovals) {
 // A one-time resume is scoped to the checking tab and the original origin.
 // The background resumes private tabs, where the checking page cannot load.
 export function permitResume(tabId, target, {fromBackground = false} = {}) {
-  const origin = new URL(target).origin;
+  const {protocol, host} = new URL(target);
+  const originRule = "^" + protocol + "//([^/?#@]*@)?" + host.replaceAll(".", "\\.") + "/";
   const id = tabId + approvalLimit + 1;
   return updateRules(async () => {
     if (!await gateEnabled()) throw new Error("First-visit protection is off. Reopen the destination to continue.");
     await dnr.updateSessionRules({removeRuleIds:[id], addRules:[{
       id, priority:2, action:{type:"allow"},
-      condition:{urlFilter:"|" + origin + "/", tabIds:[tabId], ...(!fromBackground && {initiatorDomains:[chrome.runtime.id]}), resourceTypes:["main_frame"], requestMethods:["get"]}
+      condition:{regexFilter:originRule, tabIds:[tabId], ...(!fromBackground && {initiatorDomains:[chrome.runtime.id]}), resourceTypes:["main_frame"], requestMethods:["get"]}
     }]});
   });
 }
